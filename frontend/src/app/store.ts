@@ -1,0 +1,262 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { AuditEntry, Enrollment, Package, Student } from './models';
+import { addDays, endDate, holidayMap, iso, normalize, parseDays, status } from './dates';
+
+const API = '/api';
+
+export const packages: Package[] = [
+  { id: 1, name: 'Intensivo', classes: 20, price: 280, daysPerWeek: 5, defaultDays: '12345' },
+  { id: 2, name: 'Regular', classes: 12, price: 220, daysPerWeek: 3, defaultDays: '135' },
+  { id: 3, name: 'Básico', classes: 8, price: 160, daysPerWeek: 2, defaultDays: '24' },
+  { id: 4, name: 'Fin de semana', classes: 4, price: 90, daysPerWeek: 1, defaultDays: '6' },
+];
+
+export const schedules = ['06:00', '07:00', '08:00', '09:00', '10:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
+export const levels = ['BASICO', 'MEDIO', 'AVANZADO'];
+
+export interface ChatAnswer {
+  reply: string;
+  sql?: string;
+  columns: string[];
+  rows: unknown[][];
+  count?: number;
+}
+
+interface Data {
+  students: Student[];
+  enrollments: Enrollment[];
+  audit: AuditEntry[];
+}
+
+@Injectable({ providedIn: 'root' })
+export class Store {
+  readonly holidays = holidayMap(2021, new Date().getFullYear() + 2);
+  readonly students = signal<Student[]>([]);
+  readonly enrollments = signal<Enrollment[]>([]);
+  readonly audit = signal<AuditEntry[]>([]);
+
+  readonly fullName = computed(() => new Map(this.students().map(s => [s.id, `${s.lastNames} ${s.firstNames}`])));
+
+  readonly lastByStudent = computed(() => {
+    const out = new Map<number, Enrollment>();
+    for (const e of this.enrollments()) {
+      const cur = out.get(e.studentId);
+      if (!cur || e.start > cur.start || (e.start === cur.start && e.id > cur.id)) out.set(e.studentId, e);
+    }
+    return out;
+  });
+
+  readonly searchIndex = computed(() => {
+    const cards = new Map<number, string[]>();
+    for (const e of this.enrollments()) cards.set(e.studentId, [...(cards.get(e.studentId) ?? []), e.card]);
+    return new Map(this.students().map(s => [s.id, {
+      text: normalize(`${s.lastNames} ${s.firstNames} ${s.ci} ${s.guardianName}`),
+      cards: cards.get(s.id) ?? [],
+    }]));
+  });
+
+  readonly online = signal(false);
+  readonly error = signal('');
+
+  constructor() {
+    this.load();
+  }
+
+  async load() {
+    try {
+      const data = await this.request<Data>('GET', '/datos');
+      if (!data.students.length) return this.reset();
+      this.students.set(data.students);
+      this.enrollments.set(data.enrollments);
+      this.audit.set(data.audit);
+      this.online.set(true);
+    } catch {
+      this.online.set(false);
+      this.error.set('No hay conexión con el servidor. Inicie el backend en el puerto 3000.');
+    }
+  }
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const r = await fetch(API + path, {
+      method,
+      headers: { 'content-type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.error ?? 'Error del servidor');
+    return data as T;
+  }
+
+  private sync(method: string, path: string, body?: unknown) {
+    this.request(method, path, body)
+      .then(() => this.error.set(''))
+      .catch(e => {
+        this.error.set(e.message);
+        this.load();
+      });
+  }
+
+  matches(studentId: number, q: string): boolean {
+    const idx = this.searchIndex().get(studentId);
+    if (!idx) return false;
+    return normalize(q).split(' ').filter(Boolean)
+      .every(t => idx.text.includes(t) || idx.cards.some(c => c.startsWith(t)));
+  }
+
+  studentStatus(id: number) {
+    return status(this.lastByStudent().get(id)?.end ?? '');
+  }
+
+  history(studentId: number): Enrollment[] {
+    return this.enrollments().filter(e => e.studentId === studentId)
+      .sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id);
+  }
+
+  computeEnd(start: string, classes: number, days: string): string {
+    const [y, m, d] = start.split('-').map(Number);
+    return iso(endDate(new Date(y, m - 1, d), classes, parseDays(days), this.holidays));
+  }
+
+  saveStudent(s: Student): Student {
+    if (s.ci) {
+      const other = this.students().find(o => o.ci === s.ci && o.id !== s.id);
+      if (other) throw new Error(`El CI ${s.ci} ya está registrado para ${other.lastNames} ${other.firstNames}.`);
+    }
+    const isNew = s.id === 0;
+    if (isNew) {
+      s = { ...s, id: Math.max(0, ...this.students().map(x => x.id)) + 1 };
+      this.students.update(list => [...list, s]);
+    } else {
+      this.students.update(list => list.map(x => (x.id === s.id ? s : x)));
+    }
+    this.sync('PUT', `/alumnos/${s.id}`, s);
+    this.log(isNew ? 'crear' : 'editar', 'alumno', `${s.lastNames} ${s.firstNames}`);
+    return s;
+  }
+
+  deleteStudent(id: number) {
+    const n = this.enrollments().filter(e => e.studentId === id).length;
+    if (n > 0) throw new Error(`Este alumno tiene ${n} inscripciones. Elimine primero sus inscripciones.`);
+    this.log('eliminar', 'alumno', this.fullName().get(id) ?? '');
+    this.students.update(list => list.filter(s => s.id !== id));
+    this.sync('DELETE', `/alumnos/${id}`);
+  }
+
+  saveEnrollment(e: Enrollment): Enrollment {
+    if (e.card) {
+      const other = this.enrollments().find(o => o.card === e.card && o.id !== e.id);
+      if (other) throw new Error(`La tarjeta N° ${e.card} ya está registrada para ${this.fullName().get(other.studentId)}.`);
+    }
+    const isNew = e.id === 0;
+    if (isNew) {
+      e = { ...e, id: Math.max(0, ...this.enrollments().map(x => x.id)) + 1 };
+      this.enrollments.update(list => [...list, e]);
+    } else {
+      this.enrollments.update(list => list.map(x => (x.id === e.id ? e : x)));
+    }
+    this.sync('PUT', `/inscripciones/${e.id}`, e);
+    this.log(isNew ? 'crear' : 'editar', 'inscripción',
+      `tarjeta ${e.card}, ${e.packageName}, Bs ${e.total} (efectivo ${e.cash}, QR ${e.qr})`);
+    return e;
+  }
+
+  deleteEnrollment(id: number) {
+    const e = this.enrollments().find(x => x.id === id);
+    if (!e) return;
+    this.log('eliminar', 'inscripción', `tarjeta ${e.card} de ${this.fullName().get(e.studentId)}`);
+    this.enrollments.update(list => list.filter(x => x.id !== id));
+    this.sync('DELETE', `/inscripciones/${id}`);
+  }
+
+  async reset() {
+    const d = this.seed();
+    try {
+      await this.request('POST', '/datos/demo', d);
+      this.students.set(d.students);
+      this.enrollments.set(d.enrollments);
+      this.audit.set([]);
+      this.online.set(true);
+      this.error.set('');
+    } catch {
+      this.online.set(false);
+      this.error.set('No hay conexión con el servidor. Inicie el backend en el puerto 3000.');
+    }
+  }
+
+  ask(mensaje: string) {
+    return this.request<ChatAnswer>('POST', '/chat', { mensaje });
+  }
+
+  private log(action: string, entity: string, detail: string) {
+    const at = new Date().toLocaleString('es-BO');
+    this.audit.update(list => [{ at, action, entity, detail }, ...list].slice(0, 300));
+  }
+
+  private seed(): Data {
+    let state = 11;
+    const rnd = (n: number) => {
+      state = (state + 0x6d2b79f5) | 0;
+      let t = Math.imul(state ^ (state >>> 15), 1 | state);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n);
+    };
+    const pick = <T>(a: T[]) => a[rnd(a.length)];
+    const lastNames = ['Rojas', 'Vargas', 'Mamani', 'Quispe', 'Flores', 'Gutiérrez', 'Fernández', 'López', 'Peña', 'Torrez',
+      'Choque', 'Mercado', 'Salazar', 'Céspedes', 'Zurita', 'Orellana', 'Montaño', 'Villarroel', 'Antezana', 'Camacho'];
+    const male = ['Diego', 'Mateo', 'Lucas', 'Santiago', 'Joaquín', 'Rodrigo', 'Andrés', 'Mauricio', 'Jorge', 'Sebastián'];
+    const female = ['Valeria', 'Camila', 'Sofía', 'Daniela', 'Lucía', 'Mariana', 'Gabriela', 'Andrea', 'Paola', 'Ximena'];
+    const streets = ['Calle Los Pinos', 'Av. Central', 'Calle Las Flores', 'Av. del Lago', 'Calle Sol', 'Calle Río Azul'];
+
+    const now = new Date();
+    const students: Student[] = [];
+    const pending: Enrollment[] = [];
+    for (let i = 1; i <= 140; i++) {
+      const ln = `${pick(lastNames)} ${pick(lastNames)}`;
+      const isF = rnd(2) === 0;
+      const fn = isF ? pick(female) : pick(male);
+      const age = 4 + rnd(70);
+      const birth = new Date(now.getFullYear() - age, rnd(12), 1 + rnd(28));
+      const minor = age < 18;
+      students.push({
+        id: i, lastNames: ln, firstNames: fn,
+        ci: age >= 12 || rnd(3) === 0 ? String(3000000 + rnd(12000000)) : '',
+        birthDate: iso(birth), gender: isF ? 'F' : 'M',
+        address: `${pick(streets)} N° ${100 + rnd(1900)}`,
+        phone: String(60000000 + rnd(19999999)),
+        guardianName: minor ? `${pick(['María', 'Carmen', 'Rosa', 'Juan', 'Carlos', 'Luis'])} ${ln.split(' ')[0]}` : '',
+        guardianPhone: minor ? String(60000000 + rnd(19999999)) : '',
+      });
+      const schedule = pick(schedules);
+      const add = (start: Date): Date => {
+        const p = pick(packages);
+        const days = parseDays(p.defaultDays);
+        while (!days.includes(start.getDay())) start = addDays(start, 1);
+        const end = endDate(start, p.classes, days, this.holidays);
+        const discount = rnd(12) === 0 ? 50 : 0;
+        const total = p.price - discount;
+        let cash = total, qr = 0;
+        const pay = rnd(4);
+        if (pay === 0) [cash, qr] = [0, total];
+        if (pay === 1) [cash, qr] = [Math.floor(total / 2), total - Math.floor(total / 2)];
+        pending.push({
+          id: 0, studentId: i, packageId: p.id, packageName: p.name, classes: p.classes, course: 'NATACION',
+          level: pick(levels), schedule, days: p.defaultDays, start: iso(start), end: iso(end), price: p.price,
+          discount, discountReason: discount ? 'Hermanos' : '', total, cash, qr, card: '',
+        });
+        return end;
+      };
+      let start = new Date(2025, rnd(18), 1 + rnd(27));
+      while (start <= now) {
+        const end = add(start);
+        start = addDays(end, 1 + rnd(4) * rnd(40));
+      }
+    }
+    pending.sort((a, b) => a.start.localeCompare(b.start));
+    let card = 7000;
+    const enrollments = pending.map((e, n) => {
+      card += rnd(30) === 0 ? 2 : 1;
+      return { ...e, id: n + 1, card: String(card) };
+    });
+    return { students, enrollments, audit: [] };
+  }
+}

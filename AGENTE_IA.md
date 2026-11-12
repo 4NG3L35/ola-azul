@@ -1,0 +1,149 @@
+# Agente de IA – Desarrollo del front end de Ola Azul con Angular
+
+## 1. Datos generales
+
+| Campo | Detalle |
+|---|---|
+| Proyecto | Ola Azul Angular – front end de "Ola Azul", una escuela de natación ficticia |
+| Proyecto base | Sistema de escritorio en Go + Windigo + SQLite (proyecto principal del estudiante) |
+| Materia | Programación Gráfica y Multimedia I – 6.º semestre, Ingeniería de Sistemas, UNIFRANZ |
+| Estudiante | Luis Angel Hurtado Sanchez |
+| Agente de IA | Claude Code (Anthropic), modelo Claude Opus 5.5 |
+| Tipo de agente | Agente de programación autónomo en la terminal: lee archivos, escribe código, ejecuta comandos y revisa el resultado |
+| Framework generado | Angular 21 (componentes standalone, signals, zoneless, control flow `@if` / `@for`) |
+
+## 2. Objetivo del agente
+
+Construir el front end web del sistema en Angular, a partir del proyecto principal que ya existe en Go, conservando la misma lógica y el mismo estilo visual, para que el personal de recepción y la administración puedan:
+
+- Buscar alumnos de cualquier año por apellido, nombre, CI o N° de tarjeta.
+- Registrar alumnos e inscripciones por paquetes de clases.
+- Calcular la fecha final del paquete contando los días de clase y saltando los feriados de Bolivia y Cochabamba.
+- Registrar pagos mixtos (efectivo + QR) y descuentos con motivo.
+- Hacer el control cruzado de tarjetas físicas entregadas contra las registradas.
+- Ver reportes de ingresos, nadadores activos por horario y el registro de cambios.
+
+## 3. Rol e instrucciones dadas al agente
+
+**Rol:** desarrollador front end que traduce un sistema de escritorio existente a una aplicación web con Angular.
+
+**Instrucción principal (prompt del estudiante):**
+
+> Entra a Multimedia, entra a H3 y crea un proyecto con el nombre de ola-azul-angular y haz el proyecto sobre eso. Si quieres saber más del proyecto, ve a Universidad; ahí está el proyecto principal en Go. En Multimedia haremos otro con Angular.
+
+**Reglas que siguió el agente:**
+
+1. Leer primero el código Go antes de escribir código.
+2. Respetar la lógica de Go: cálculo de feriados, validaciones y mensajes.
+3. Código mínimo: sin comentarios, identificadores en inglés, textos de la interfaz en español y sin archivos extra.
+4. No usar ningún dato real del cliente: alumnos, personal, precios, paquetes y direcciones son inventados.
+5. Comprobar que el proyecto compile y revisar cada pantalla con capturas antes de entregar.
+
+## 4. Herramientas que usó el agente
+
+| Herramienta | Uso |
+|---|---|
+| Lectura de archivos | Leer el código Go (`db.go`, `dates.go`, `students.go`, `enrollments.go`, `main.go`, `theme.go`) |
+| Terminal (Bash / PowerShell) | Crear el proyecto con Angular CLI, compilar con `ng build` y levantar `ng serve` |
+| Escritura y edición de archivos | Crear los componentes, el servicio de datos, las rutas y los estilos |
+| Chrome headless (CDP) | Abrir la aplicación, llenar formularios, pulsar botones y sacar capturas para revisar el resultado |
+
+## 5. Flujo de trabajo del agente
+
+```
+Analizar proyecto Go ──► Diseñar estructura Angular ──► Portar lógica ──► Crear pantallas
+        ▲                                                                      │
+        └──────────── Corregir ◄── Revisar capturas ◄── Compilar y probar ◄───┘
+```
+
+1. **Análisis.** Leyó el código Go para entender el modelo de datos: alumnos, paquetes, inscripciones, feriados y auditoría.
+2. **Creación del proyecto.** Detectó que Node 22.14 no alcanza para Angular 22 (pide 22.22 o superior) y usó Angular 21, compatible con la versión instalada.
+3. **Port de la lógica.** Tradujo de Go a TypeScript:
+   - `dates.go` → `dates.ts`: cálculo de la Pascua, feriados móviles (Carnaval, Viernes Santo, Corpus Christi), traslado del feriado del domingo al lunes y cálculo de la fecha final.
+   - `db.go` → `store.ts`: servicio con *signals* que guarda en `localStorage`, valida CI y N° de tarjeta repetidos, registra cada cambio en la auditoría y genera datos de ejemplo inventados (nombres, CI, teléfonos, direcciones, paquetes y precios ficticios).
+4. **Pantallas.** Creó un componente por pantalla con el mismo menú lateral y la misma paleta de colores de la versión de escritorio.
+5. **Pruebas.** Compiló con `ng build`, levantó el servidor y con Chrome headless llenó el formulario de inscripción con errores a propósito (descuento sin motivo, tarjeta repetida) y luego con datos correctos, para verificar los mensajes, el cálculo automático de efectivo/QR y el guardado.
+6. **Correcciones.** Con las capturas corrigió detalles: etiquetas anidadas en el formulario, mayúsculas de la fecha del menú, rango de tarjetas, datos de ejemplo poco realistas por mes y mensajes de error que no se borraban al escribir.
+
+## 6. Resultado: estructura del front end
+
+```
+ola-azul-angular/
+├── AGENTE_IA.md                 ← este documento
+└── src/
+    ├── index.html
+    ├── styles.css               ← paleta y estilos (mismos colores que theme.go)
+    └── app/
+        ├── app.ts / app.html    ← menú lateral + router-outlet
+        ├── app.routes.ts        ← rutas de las 5 pantallas
+        ├── models.ts            ← Student, Package, Enrollment, AuditEntry
+        ├── dates.ts             ← feriados, Pascua, fecha final, formatos
+        ├── store.ts             ← servicio de datos con signals + localStorage
+        └── pages/
+            ├── home.ts              ← Inicio: indicadores, clases de hoy, feriados
+            ├── students.ts          ← Alumnos: búsqueda, filtro Activos/Vencidos, historial, formulario
+            ├── enrollments.ts       ← Inscripciones: listado, búsqueda, editar y eliminar
+            ├── enrollment-form.ts   ← Formulario de inscripción (compartido)
+            ├── cards.ts             ← Control cruzado de tarjetas
+            └── reports.ts           ← Ingresos, activos por horario, auditoría, exportar CSV
+```
+
+| Pantalla | Qué hace |
+|---|---|
+| Inicio | Alumnos registrados, nadadores activos, inscripciones e ingresos del mes, clases de hoy por horario, últimas inscripciones y próximos feriados |
+| Alumnos | Búsqueda sin tildes por apellido, nombre, CI o tarjeta; filtro Todos/Activos/Vencidos; historial del alumno; alta, edición y eliminación |
+| Inscripciones | Las inscripciones más recientes, búsqueda, edición y eliminación |
+| Formulario de inscripción | Paquete, días de clase, fecha final automática con feriados, descuento con motivo obligatorio, efectivo + QR que se cuadran solos |
+| Tarjetas | Rango de números, tarjetas entregadas sin registrar, tarjetas registradas con su estado |
+| Reportes | Ingresos del mes y comparación con el anterior, efectivo vs. QR (gráfico de 6 meses), activos por horario, registro de cambios y exportación a Excel (CSV) |
+
+## 7. Equivalencia con el proyecto principal en Go
+
+| Go (escritorio) | Angular (web) |
+|---|---|
+| Windigo (Win32) | Componentes standalone de Angular |
+| SQLite | SQLite en el backend Express (`node:sqlite`) |
+| Tabla `audit` | Tabla `auditoria` del backend |
+| `endDate()` y `holidaysOf()` | Las mismas funciones en `dates.ts` |
+| Ventanas modales | `@if` con un *overlay* |
+| Pantalla "Próximamente" (Tarjetas, Reportes) | Pantallas terminadas en la versión web |
+
+## 8. Cómo ejecutar
+
+Backend (puerto 3000):
+
+```bash
+cd backend
+npm install
+npm start
+```
+
+Frontend (puerto 4200, en otra terminal):
+
+```bash
+cd frontend
+npm install
+npm start
+```
+
+Abrir `http://localhost:4200`. Si la base está vacía, el frontend crea los datos de ejemplo y los guarda en el servidor.
+
+## 9. Limitaciones y supervisión humana
+
+- Todos los datos son ficticios, incluido el nombre de la escuela ("Ola Azul"). Por confidencialidad no se usó ninguna información entregada por el cliente (alumnos, personal, precios, tarifas ni documentos).
+- El asistente solo hace consultas de lectura (`SELECT`); no modifica datos.
+- El estudiante revisó y aprobó el resultado; el agente propone y ejecuta, pero las decisiones del negocio las toma el estudiante con el cliente.
+
+## 10. Hito 4: backend y asistente IA
+
+**Instrucción del estudiante:** completar el proyecto procesual con frontend, backend y un chatbot con IA.
+
+| Parte | Qué hizo el agente |
+|---|---|
+| Backend | API REST con Express 5 y SQLite: tablas `alumnos`, `paquetes`, `inscripciones` y `auditoria`. Valida en el servidor el CI repetido, la tarjeta repetida y que no se borre un alumno con inscripciones. Cada cambio queda en la auditoría. |
+| Frontend | El servicio `Store` dejó `localStorage`: carga los datos desde `/api/datos` y envía cada alta, edición o baja al servidor. Muestra si el servidor está conectado y los errores que devuelve. |
+| Asistente IA | Pantalla nueva "Asistente IA". El usuario pregunta en lenguaje natural, el backend interpreta la intención, arma la consulta SQL, la ejecuta y devuelve la respuesta con la tabla y el SQL usado. Si se define `ANTHROPIC_API_KEY`, la pregunta la traduce a SQL un modelo Claude; sin clave, funciona con el intérprete local. |
+
+Preguntas que entiende el asistente: alumnos activos, activos por horario o nivel, ingresos de hoy, de la semana, del mes o de un mes por nombre, quién termina su paquete en los próximos días, alumnos de un horario, dueño de una tarjeta, búsqueda por nombre o CI, paquetes y precios, descuentos e inscripciones de un periodo.
+
+**Pruebas que hizo el agente:** respuestas del asistente con 16 preguntas distintas, validaciones del backend (CI repetido y alumno con inscripciones devuelven 409) y revisión de las pantallas con capturas en Chrome sin interfaz.

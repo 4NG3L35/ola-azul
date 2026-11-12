@@ -1,0 +1,22 @@
+<aside class="side">
+  <div class="brand">
+    <span class="logo">≈</span>
+    <div>
+      <h1>Ola Azul</h1>
+      <small>Escuela de Natación</small>
+    </div>
+  </div>
+  <nav>
+    @for (n of nav; track n.path) {
+      <a [routerLink]="n.path" routerLinkActive="active"><span>{{ n.icon }}</span>{{ n.label }}</a>
+    }
+  </nav>
+  <small class="server" [class.off]="!store.online()">{{ store.online() ? 'Servidor conectado' : 'Servidor desconectado' }}</small>
+  <small class="today">{{ today }}</small>
+</aside>
+<main>
+  @if (store.error()) {
+    <div class="banner">{{ store.error() }}</div>
+  }
+  <router-outlet />
+</main>
