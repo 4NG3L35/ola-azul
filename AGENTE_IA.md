@@ -147,3 +147,15 @@ Abrir `http://localhost:4200`. Si la base está vacía, el frontend crea los dat
 Preguntas que entiende el asistente: alumnos activos, activos por horario o nivel, ingresos de hoy, de la semana, del mes o de un mes por nombre, quién termina su paquete en los próximos días, alumnos de un horario, dueño de una tarjeta, búsqueda por nombre o CI, paquetes y precios, descuentos e inscripciones de un periodo.
 
 **Pruebas que hizo el agente:** respuestas del asistente con 16 preguntas distintas, validaciones del backend (CI repetido y alumno con inscripciones devuelven 409) y revisión de las pantallas con capturas en Chrome sin interfaz.
+
+## 11. Hito 5: chatbot con IA generativa
+
+**Instrucción del estudiante:** preparar la Evaluación Procesual, que pide un chatbot con IA generativa y el esquema de la base de datos en el repositorio.
+
+| Parte | Qué hizo el agente |
+|---|---|
+| Chatbot | Cambió la API de pago por gemma3 en Ollama, que corre en la computadora y no tiene costo. Primero lo probó solo con gemma3 y vio que inventaba cifras, así que lo dejó híbrido: las preguntas frecuentes usan las consultas SQL fijas del intérprete y gemma3 redacta la respuesta con esos datos; las preguntas nuevas las convierte gemma3 en SQL, que se ejecuta en una conexión de solo lectura y se corrige una vez si falla. |
+| Frontend | Cada respuesta muestra el motor que respondió (gemma3, gemma3 + intérprete o intérprete). |
+| Base de datos | `backend/database.sql` con el esquema completo y los paquetes. Se regeneraron los datos de ejemplo para que coincidan con la fecha actual. |
+
+**Pruebas que hizo el agente:** 20 preguntas comparando la respuesta con el resultado de la consulta (por ejemplo, ingresos del mes, alumnos activos, paquete más vendido, horario con más inscripciones y promedio de edad), y revisión de la pantalla del asistente con capturas en Chrome sin interfaz.

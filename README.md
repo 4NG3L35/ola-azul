@@ -6,11 +6,12 @@ Sistema web de una escuela de natación ficticia: frontend en Angular, backend e
 |---|---|
 | `frontend` | Angular 21: inicio, alumnos, inscripciones, tarjetas, reportes y asistente IA |
 | `backend` | Express 5 + SQLite (`node:sqlite`): API REST y chatbot |
+| `backend/database.sql` | Esquema de la base de datos |
 | `AGENTE_IA.md` | Cómo se desarrolló el proyecto con un agente de IA |
 
 ## Ejecutar
 
-Requiere Node.js 22.5 o superior.
+Requiere Node.js 22.5 o superior y [Ollama](https://ollama.com) con el modelo gemma3 (`ollama pull gemma3`).
 
 ```
 cd backend
@@ -46,4 +47,4 @@ Abrir http://localhost:4200
 
 Ejemplos: "¿Cuántos alumnos activos hay?", "Nadadores activos por horario", "Ingresos de este mes", "¿Quién termina su paquete esta semana?", "Horario de las 18:00", "Tarjeta 7010", "Busca a Rojas", "Paquetes y precios".
 
-Cada respuesta muestra la consulta SQL que se ejecutó. Con la variable `ANTHROPIC_API_KEY` el asistente usa un modelo Claude para convertir la pregunta en SQL; sin ella usa el intérprete local.
+El chatbot usa IA generativa con gemma3 en Ollama (`OLLAMA_URL` y `OLLAMA_MODEL` son opcionales). Las preguntas frecuentes las resuelve un intérprete con consultas SQL fijas y gemma3 redacta la respuesta; las demás preguntas, como "¿qué paquete se vende más?", las convierte gemma3 en SQL de solo lectura. Si Ollama no está disponible, responde el intérprete. Cada respuesta muestra el motor que respondió y la consulta SQL.

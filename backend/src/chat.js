@@ -1,3 +1,5 @@
+import { DatabaseSync } from 'node:sqlite';
+import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
 
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
@@ -118,7 +120,7 @@ function parse(text) {
     }
   }
 
-  return { reply: 'Puedo responder sobre alumnos, inscripciones, tarjetas, horarios, ingresos, paquetes y vencimientos. Prueba con: "¿cuántos alumnos activos hay?", "ingresos de este mes", "¿quién termina esta semana?", "horario de las 18:00", "tarjeta 7010" o "busca a Rojas".', rows: [], columns: [] };
+  return { help: true, reply: 'Puedo responder sobre alumnos, inscripciones, tarjetas, horarios, ingresos, paquetes y vencimientos. Prueba con: "¿cuántos alumnos activos hay?", "ingresos de este mes", "¿quién termina esta semana?", "horario de las 18:00", "tarjeta 7010" o "busca a Rojas".', rows: [], columns: [] };
 }
 
 const SCHEMA = `alumnos(id, lastNames, firstNames, ci, birthDate, gender 'M'|'F', address, phone, guardianName, guardianPhone)
@@ -126,32 +128,79 @@ paquetes(id, name, classes, price, daysPerWeek, defaultDays)
 inscripciones(id, studentId -> alumnos.id, packageId, packageName, classes, course, level 'BASICO'|'MEDIO'|'AVANZADO', schedule 'HH:MM', days, start 'YYYY-MM-DD', end 'YYYY-MM-DD', price, discount, discountReason, total, cash, qr, card)
 Un alumno está activo si su inscripción más reciente tiene end >= fecha de hoy.`;
 
-async function askClaude(text) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
+const OLLAMA = process.env.OLLAMA_URL ?? 'http://localhost:11434';
+const MODEL = process.env.OLLAMA_MODEL ?? 'gemma3';
+const ro = new DatabaseSync(fileURLToPath(new URL('../olaazul.db', import.meta.url)), { readOnly: true });
+ro.function('norm', (v) => norm(String(v ?? '')));
+
+async function gemma(system, user, json) {
+  const r = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-    body: JSON.stringify({
-      model: 'claude-haiku-5-5',
-      max_tokens: 600,
-      system: `Eres el asistente de una escuela de natación. Hoy es ${iso(new Date())}. Base SQLite:\n${SCHEMA}\nResponde solo JSON: {"sql":"SELECT ...","reply":"frase corta en español"}. Solo consultas SELECT.`,
-      messages: [{ role: 'user', content: text }],
-    }),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ model: MODEL, stream: false, format: json ? 'json' : undefined, options: { temperature: 0 }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    signal: AbortSignal.timeout(90000),
   });
-  const j = await r.json();
-  const { sql, reply } = JSON.parse(j.content[0].text.match(/\{[\s\S]*\}/)[0]);
-  if (!/^\s*(select|with)\b/i.test(sql) || /;\s*\S/.test(sql)) throw new Error('consulta no permitida');
-  return query(sql.replace(/;\s*$/, ''), [], reply);
+  if (!r.ok) throw new Error(`Ollama ${r.status}`);
+  return (await r.json()).message.content.trim();
+}
+
+const SQL_PROMPT = () => `Eres el asistente de Ola Azul, una escuela de natación. Hoy es ${iso(new Date())}. Base SQLite:
+${SCHEMA}
+Si la pregunta necesita datos, responde {"sql":"SELECT ..."} con una sola consulta SELECT de SQLite. Pon alias en español a cada columna del SELECT (packageName AS paquete) y une alumnos para mostrar nombres (a.lastNames || ' ' || a.firstNames AS alumno). Para contar alumnos usa COUNT(DISTINCT a.id). Ventas, ingresos y paquetes vendidos salen de inscripciones (packageName, total, cash, qr). Para buscar texto usa norm(columna) LIKE '%palabra%' en minúsculas y sin tildes.
+Si es un saludo o una pregunta general sin datos, responde {"sql":null,"reply":"respuesta corta en español"}.
+Ejemplos:
+"¿cuántos alumnos hay?" -> {"sql":"SELECT COUNT(*) AS alumnos FROM alumnos"}
+"alumnos activos" -> {"sql":"WITH ${LAST.replace(/\s+/g, ' ').replace(/"/g, "'")} SELECT COUNT(*) AS activos FROM ultima WHERE end >= date('now','localtime')"}
+"ingresos de marzo de 2026" -> {"sql":"SELECT SUM(total) AS total, SUM(cash) AS efectivo, SUM(qr) AS qr FROM inscripciones WHERE start BETWEEN '2026-03-01' AND '2026-03-31'"}
+Responde solo JSON.`;
+
+const REPLY_PROMPT = 'Eres el asistente de Ola Azul, una escuela de natación. Con la pregunta y el resultado de la consulta, responde en español en una o dos frases, con las cifras exactas del resultado. Montos en Bs; redondea los decimales a uno. Si hay un dato verificado, respétalo tal cual. Un valor null equivale a 0. No inventes datos ni menciones SQL.';
+
+async function phrase(text, r) {
+  const sample = JSON.stringify(r.rows.slice(0, 20).map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]]))));
+  return gemma(REPLY_PROMPT, `Pregunta: ${text}\n${r.fact ? `Dato verificado: ${r.fact}\n` : ''}Filas (${r.count} en total): ${sample}`, false);
+}
+
+async function askAI(text) {
+  let prompt = text;
+  for (let i = 0; i < 2; i++) {
+    const out = JSON.parse((await gemma(SQL_PROMPT(), prompt, true)).match(/\{[\s\S]*\}/)[0]);
+    if (!out.sql) {
+      if (!out.reply) throw new Error('sin respuesta');
+      return { reply: out.reply, rows: [], columns: [], engine: MODEL };
+    }
+    const sql = String(out.sql).trim().replace(/;\s*$/, '');
+    if (!/^(select|with)\b/i.test(sql) || sql.includes(';')) throw new Error('consulta no permitida');
+    let rows;
+    try {
+      rows = ro.prepare(sql).all();
+    } catch (e) {
+      prompt = `${text}\nLa consulta ${sql} falló con: ${e.message}. Corrígela.`;
+      continue;
+    }
+    const r = { sql, columns: rows[0] ? Object.keys(rows[0]) : [], rows: rows.slice(0, 50).map((x) => Object.values(x)), count: rows.length };
+    return { ...r, reply: await phrase(text, r), engine: MODEL };
+  }
+  throw new Error('consulta inválida');
 }
 
 export async function chat(text) {
-  if (process.env.ANTHROPIC_API_KEY) {
+  let local;
+  try {
+    local = /\b(mas|menos|mayor|menor|promedio|mejor|peor|porcentaje|compara\w*|ranking|top)\b/.test(norm(text)) ? { help: true, rows: [], columns: [] } : parse(text);
+  } catch (e) {
+    local = { reply: 'No pude responder esa pregunta: ' + e.message, rows: [], columns: [] };
+  }
+  if (!local.help) {
     try {
-      return await askClaude(text);
-    } catch {}
+      return { ...local, reply: await phrase(text, { ...local, fact: local.reply }), engine: `${MODEL} + intérprete` };
+    } catch {
+      return { ...local, engine: 'intérprete' };
+    }
   }
   try {
-    return parse(text);
-  } catch (e) {
-    return { reply: 'No pude responder esa pregunta: ' + e.message, rows: [], columns: [] };
+    return await askAI(text);
+  } catch {
+    return { ...parse('?'), help: undefined, engine: 'intérprete' };
   }
 }
