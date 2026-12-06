@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Store } from '../store';
 import { showDate, status } from '../dates';
@@ -71,7 +71,9 @@ export class Cards {
   protected to = signal(0);
 
   constructor() {
-    this.all();
+    effect(() => {
+      if (this.numbers().length && untracked(this.to) === 0) untracked(() => this.all());
+    });
   }
 
   all() {
