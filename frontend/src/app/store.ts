@@ -20,6 +20,7 @@ export interface ChatAnswer {
   columns: string[];
   rows: unknown[][];
   count?: number;
+  engine?: string;
 }
 
 interface Data {

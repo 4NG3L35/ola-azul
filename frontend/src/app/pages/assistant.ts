@@ -15,7 +15,7 @@ interface Message {
     <div class="head">
       <div>
         <h2>Asistente IA</h2>
-        <p>Pregunte en lenguaje natural; el asistente consulta la base de datos del servidor.</p>
+        <p>Pregunte en lenguaje natural; el asistente usa IA generativa (gemma3 con Ollama) y consulta la base de datos del servidor.</p>
       </div>
     </div>
 
@@ -24,6 +24,9 @@ interface Message {
         @for (m of messages(); track $index) {
           <div class="bubble" [class.me]="m.from === 'me'">
             <p>{{ m.text }}</p>
+            @if (m.answer?.engine) {
+              <small class="engine">{{ m.answer!.engine }}</small>
+            }
             @if (m.answer?.sql) {
               <code>{{ m.answer!.sql }}</code>
             }

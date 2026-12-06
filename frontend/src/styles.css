@@ -169,6 +169,7 @@ td.num, th.num { text-align: right; }
 .bubble { align-self: flex-start; max-width: 85%; background: #eef6fb; border-radius: 14px 14px 14px 4px; padding: 10px 14px; display: grid; gap: 8px; }
 .bubble p { margin: 0; }
 .bubble.me { align-self: flex-end; background: var(--navy); color: var(--white); border-radius: 14px 14px 4px 14px; }
+.bubble .engine { justify-self: start; font-size: 11px; color: #0369a1; background: #e0f2fe; padding: 2px 8px; border-radius: 999px; }
 .bubble code { background: #0f172a; color: #7dd3fc; font-size: 12px; padding: 7px 10px; border-radius: 8px; white-space: pre-wrap; }
 .bubble .table-wrap { max-height: 300px; overflow: auto; background: var(--white); border-radius: 8px; }
 .bubble table { font-size: 13px; }
