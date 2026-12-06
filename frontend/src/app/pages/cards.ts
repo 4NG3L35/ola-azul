@@ -1,7 +1,7 @@
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Store } from '../store';
-import { showDate, status } from '../dates';
+import { showDate, statusClass } from '../dates';
 
 @Component({
   selector: 'page-cards',
@@ -48,7 +48,7 @@ import { showDate, status } from '../dates';
                 <tr>
                   <td>{{ e.card }}</td><td>{{ names().get(e.studentId) }}</td><td>{{ e.packageName }}</td>
                   <td>{{ show(e.start) }}</td><td>{{ show(e.end) }}</td>
-                  <td><span class="badge {{ statusOf(e.end) }}">{{ statusOf(e.end) }}</span></td>
+                  <td><span class="badge {{ cls(store.status(e)) }}">{{ store.status(e) }}</span></td>
                 </tr>
               } @empty {
                 <tr><td colspan="6" class="empty">Ninguna tarjeta registrada en el rango.</td></tr>
@@ -61,9 +61,9 @@ import { showDate, status } from '../dates';
   `,
 })
 export class Cards {
-  private store = inject(Store);
+  protected store = inject(Store);
   protected readonly show = showDate;
-  protected readonly statusOf = status;
+  protected readonly cls = statusClass;
   protected readonly names = this.store.fullName;
 
   private numbers = computed(() => this.store.enrollments().map(e => Number(e.card)).filter(n => n > 0));
@@ -101,5 +101,5 @@ export class Cards {
     return out;
   });
 
-  protected active = computed(() => this.registered().filter(e => status(e.end) === 'Activo').length);
+  protected active = computed(() => this.registered().filter(e => this.store.status(e) === 'Activo').length);
 }

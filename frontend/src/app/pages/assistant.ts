@@ -1,67 +1,85 @@
 import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ChatAnswer, Store } from '../store';
+import { Icon } from '../icon';
 
 interface Message {
   from: 'me' | 'bot';
   text: string;
   answer?: ChatAnswer;
+  open?: boolean;
 }
 
 @Component({
   selector: 'page-assistant',
-  imports: [FormsModule],
+  imports: [FormsModule, Icon],
   template: `
     <div class="head">
       <div>
         <h2>Asistente IA</h2>
-        <p>Pregunte en lenguaje natural; el asistente usa IA generativa (gemma3 con Ollama) y consulta la base de datos del servidor.</p>
+        <p>Pregunte en lenguaje natural. Responde con IA generativa (gemma3 en Ollama) usando los datos del sistema.</p>
       </div>
     </div>
 
     <div class="card chat">
       <div class="chat-log" #log>
         @for (m of messages(); track $index) {
-          <div class="bubble" [class.me]="m.from === 'me'">
-            <p>{{ m.text }}</p>
-            @if (m.answer?.engine) {
-              <small class="engine">{{ m.answer!.engine }}</small>
-            }
-            @if (m.answer?.sql) {
-              <code>{{ m.answer!.sql }}</code>
-            }
-            @if (m.answer?.rows?.length) {
-              <div class="table-wrap">
-                <table>
-                  <thead><tr>@for (c of m.answer!.columns; track c) { <th>{{ c }}</th> }</tr></thead>
-                  <tbody>
-                    @for (r of m.answer!.rows; track $index) {
-                      <tr>@for (v of r; track $index) { <td>{{ v ?? '—' }}</td> }</tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-              @if ((m.answer!.count ?? 0) > m.answer!.rows.length) {
-                <small>Mostrando {{ m.answer!.rows.length }} de {{ m.answer!.count }} filas.</small>
+          <div class="msg" [class.me]="m.from === 'me'" animate.enter="msg-in">
+            @if (m.from === 'bot') { <span class="msg-avatar"><app-icon name="bot" /></span> }
+            <div class="bubble">
+              <p>{{ m.text }}</p>
+              @if (m.answer; as a) {
+                @if (a.rows.length) {
+                  @if (a.rows.length === 1 && a.columns.length <= 4) {
+                    <div class="stats">
+                      @for (c of a.columns; track $index) {
+                        <div class="stat"><small>{{ label(c) }}</small><b>{{ value(a.rows[0][$index]) }}</b></div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="result-table">
+                      <table>
+                        <thead><tr>@for (c of a.columns; track $index) { <th>{{ label(c) }}</th> }</tr></thead>
+                        <tbody>
+                          @for (r of a.rows; track $index) {
+                            <tr>@for (v of r; track $index) { <td>{{ value(v) }}</td> }</tr>
+                          }
+                        </tbody>
+                      </table>
+                    </div>
+                    @if ((a.count ?? 0) > a.rows.length) { <small class="muted">Mostrando {{ a.rows.length }} de {{ a.count }} filas.</small> }
+                  }
+                }
+                <div class="msg-meta">
+                  @if (a.engine) { <span class="engine"><app-icon name="sparkles" [size]="13" /> {{ a.engine }}</span> }
+                  @if (a.sql) {
+                    <button class="link" (click)="m.open = !m.open"><app-icon name="code" [size]="14" /> {{ m.open ? 'Ocultar consulta' : 'Ver consulta SQL' }}</button>
+                  }
+                </div>
+                @if (m.open && a.sql) { <pre class="sql" animate.enter="rise-in">{{ a.sql }}</pre> }
               }
-            }
+            </div>
           </div>
         }
         @if (busy()) {
-          <div class="bubble typing"><p>Consultando...</p></div>
+          <div class="msg" animate.enter="msg-in">
+            <span class="msg-avatar"><app-icon name="bot" /></span>
+            <div class="bubble typing"><i></i><i></i><i></i></div>
+          </div>
         }
       </div>
 
-      <div class="chat-chips">
-        @for (s of suggestions; track s) {
-          <button class="secondary" (click)="send(s)" [disabled]="busy()">{{ s }}</button>
-        }
+      <div class="chat-foot">
+        <div class="chat-chips">
+          @for (s of suggestions; track s) {
+            <button class="chip" (click)="send(s)" [disabled]="busy()">{{ s }}</button>
+          }
+        </div>
+        <form class="chat-input" (submit)="$event.preventDefault(); send(text)">
+          <input name="q" [(ngModel)]="text" placeholder="Escriba su pregunta..." autocomplete="off" />
+          <button [disabled]="busy() || !text.trim()" title="Enviar"><app-icon name="send" /></button>
+        </form>
       </div>
-
-      <form class="chat-input" (submit)="$event.preventDefault(); send(text)">
-        <input name="q" [(ngModel)]="text" placeholder="Escriba su pregunta..." autocomplete="off" />
-        <button [disabled]="busy() || !text.trim()">Enviar</button>
-      </form>
     </div>
   `,
 })
@@ -72,16 +90,18 @@ export class Assistant {
   protected text = '';
   protected busy = signal(false);
   protected messages = signal<Message[]>([
-    { from: 'bot', text: 'Hola, soy el asistente de Ola Azul. Puedo responder sobre alumnos, inscripciones, tarjetas, horarios, ingresos, paquetes y vencimientos.' },
+    { from: 'bot', text: 'Hola, soy el asistente de Ola Azul. Puedo responder sobre alumnos, asistencias, inscripciones, tarjetas, horarios, ingresos, paquetes y vencimientos.' },
   ]);
   protected suggestions = [
     '¿Cuántos alumnos activos hay?',
     'Nadadores activos por horario',
+    'Asistencias de hoy',
     'Ingresos de este mes',
     '¿Quién termina su paquete esta semana?',
     'Horario de las 18:00',
     'Tarjeta 7010',
     'Busca a Rojas',
+    'Tarjetas congeladas',
     'Paquetes y precios',
   ];
 
@@ -101,6 +121,18 @@ export class Assistant {
       this.busy.set(false);
       this.scroll();
     }
+  }
+
+  label(c: string) {
+    const t = c.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    return t.charAt(0).toUpperCase() + t.slice(1);
+  }
+
+  value(v: unknown) {
+    if (v === null || v === undefined || v === '') return '—';
+    if (typeof v === 'number') return v.toLocaleString('es-BO', { maximumFractionDigits: 1 });
+    const s = String(v);
+    return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : s;
   }
 
   private scroll() {

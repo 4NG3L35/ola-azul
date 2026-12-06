@@ -38,6 +38,30 @@ CREATE TABLE IF NOT EXISTS inscripciones (
   qr REAL NOT NULL DEFAULT 0,
   card TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS asistencias (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  date TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (enrollmentId, date)
+);
+CREATE TABLE IF NOT EXISTS congelamientos (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  start TEXT NOT NULL,
+  ret TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  reactivated TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reprogramaciones (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  missed TEXT NOT NULL,
+  agreed TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL,

@@ -1,5 +1,6 @@
 import { Status } from './models';
 
+
 export const pad = (n: number) => String(n).padStart(2, '0');
 
 export function iso(d: Date): string {
@@ -78,9 +79,8 @@ export function endDate(start: Date, classes: number, days: number[], holidays: 
   }
 }
 
-export function status(end: string): Status {
-  if (!end) return 'Sin inscripción';
-  return end >= today() ? 'Activo' : 'Vencido';
+export function statusClass(s: Status): string {
+  return normalize(s).replace(/ /g, '-');
 }
 
 export function ageOf(birth: string): string {

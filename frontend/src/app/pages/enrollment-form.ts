@@ -10,7 +10,7 @@ import { dayLetters, money, showDate, today } from '../dates';
   template: `
     <div class="overlay" (click)="closed.emit()">
       <form class="modal" (click)="$event.stopPropagation()" (ngSubmit)="save()" (input)="error = ''">
-        <h3>{{ e.id ? 'Editar inscripción' : 'Nueva inscripción' }}</h3>
+        <h3>{{ e.id ? 'Editar inscripción' : e.packageId ? 'Renovar inscripción' : 'Nueva inscripción' }}</h3>
         <p class="hint">La fecha final se calcula sola contando los días de clase y saltando feriados.</p>
         <div class="grid">
           <label class="span3">Alumno *
@@ -128,11 +128,16 @@ export class EnrollmentForm implements OnInit {
     this.studentLocked = this.e.studentId > 0 && this.e.id === 0;
     if (this.e.id) {
       this.packageId = this.e.packageId || packages[0].id;
+    } else if (this.e.packageId) {
+      this.packageId = this.e.packageId;
+      this.e.cash = this.total;
+      this.e.qr = 0;
     } else {
       this.e.start = today();
       this.e.course = 'NATACION';
       this.e.level = levels[0];
       this.e.schedule = schedules[0];
+      this.e.card = this.store.nextCard();
       this.setDefaults();
     }
   }

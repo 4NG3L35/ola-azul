@@ -159,3 +159,19 @@ Preguntas que entiende el asistente: alumnos activos, activos por horario o nive
 | Base de datos | `backend/database.sql` con el esquema completo y los paquetes. Se regeneraron los datos de ejemplo para que coincidan con la fecha actual. |
 
 **Pruebas que hizo el agente:** 20 preguntas comparando la respuesta con el resultado de la consulta (por ejemplo, ingresos del mes, alumnos activos, paquete más vendido, horario con más inscripciones y promedio de edad), y revisión de la pantalla del asistente con capturas en Chrome sin interfaz.
+
+## 12. Flujo de asistencia y ficha del alumno
+
+**Instrucción del estudiante:** el historial de alumnos estaba en la versión antigua; había que llevar a la web el flujo actual del sistema de escritorio (asistencia y ficha del alumno), mejorar el diseño y agregar animaciones.
+
+| Parte | Qué hizo el agente |
+|---|---|
+| Asistencia | Pantalla nueva: se escribe el N° de tarjeta y se presiona Enter. Descuenta una clase del paquete y muestra "clase N de M · le quedan X" con barra de progreso. No marca si la tarjeta está congelada, vencida, sin clases o ya marcada ese día, ni en una fecha futura. Permite deshacer la última y lista las asistencias del día. |
+| Ficha del alumno | Al elegir un alumno se abre un panel lateral con la tarjeta actual, su estado (Activo, Completado, Congelada, No volvió, Vencido), el avance de clases y las acciones Renovar, Reprogramar, Congelar/Reactivar, editar y eliminar. Tiene las pestañas Historial (todas sus tarjetas, con clases usadas) y Novedades (congelamientos y reprogramaciones con su estado). |
+| Reglas | Reactivar recalcula el vencimiento con las clases que le quedan desde hoy, saltando feriados. Una reprogramación queda Repuesta si asistió el día acordado, Perdida si ese día pasó y Pendiente si no. Renovar llena el formulario con la última inscripción y empieza el día siguiente al vencimiento. |
+| Backend | Tablas `asistencias`, `congelamientos` y `reprogramaciones`, sus rutas REST con validación y registro en la auditoría; al borrar una inscripción se borran sus asistencias y novedades. |
+| Chatbot | Cuenta como activos solo a los que no están congelados y tienen clases; entiende asistencias, tarjetas congeladas y reprogramaciones, y gemma3 conoce las tablas nuevas. |
+| Diseño | Íconos SVG propios en el menú y los botones, diálogo de confirmación propio en lugar del del navegador, chat con burbujas, tarjetas de cifras, tabla con encabezados legibles y SQL que se muestra solo si se pide. Animaciones: transición entre pantallas, panel que entra desde la derecha, ventanas que aparecen con escala, filas nuevas resaltadas, resultado de asistencia con rebote o sacudida si hay error, y "escribiendo..." en el chat. Se respetan las preferencias de movimiento reducido del sistema. |
+
+**Pruebas que hizo el agente:** en Chrome sin interfaz marcó asistencias (correcta, repetida y en tarjeta congelada), congeló, reactivó, reprogramó y renovó desde la ficha, y revisó con capturas todas las pantallas. Probó el chatbot con preguntas nuevas sobre asistencias, congelamientos y reprogramaciones.
+

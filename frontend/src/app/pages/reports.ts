@@ -1,6 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { Store, schedules } from '../store';
-import { money, months, status } from '../dates';
+import { money, months } from '../dates';
 
 @Component({
   selector: 'page-reports',
@@ -101,7 +101,7 @@ export class Reports {
   protected top = computed(() => Math.max(1, ...this.last6().map(m => m.total)));
 
   protected bySchedule = computed(() => {
-    const active = this.store.enrollments().filter(e => status(e.end) === 'Activo');
+    const active = this.store.enrollments().filter(e => this.store.status(e) === 'Activo');
     return schedules.map(s => ({ schedule: s, count: active.filter(e => e.schedule === s).length }));
   });
   protected topSchedule = computed(() => Math.max(1, ...this.bySchedule().map(h => h.count)));
