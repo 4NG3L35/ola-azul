@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { AuditEntry, Enrollment, Package, Student } from './models';
-import { addDays, endDate, holidayMap, iso, normalize, parseDays, status } from './dates';
+import { Attendance, AuditEntry, Enrollment, Freeze, Package, Reschedule, Status, Student } from './models';
+import { addDays, endDate, holidayMap, iso, normalize, parseDays, pad, showDate, today } from './dates';
 
 const API = '/api';
 
@@ -13,6 +13,28 @@ export const packages: Package[] = [
 
 export const schedules = ['06:00', '07:00', '08:00', '09:00', '10:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
 export const levels = ['BASICO', 'MEDIO', 'AVANZADO'];
+export const absenceReasons = ['Salud', 'Viaje de trabajo', 'Estudio', 'Deporte', 'Otro'];
+
+export interface Novelty {
+  key: string;
+  date: string;
+  card: string;
+  kind: 'Congelamiento' | 'Reprogramación';
+  detail: string;
+  state: string;
+  note: string;
+  remove: () => void;
+}
+
+export interface AttendanceRow {
+  id: number;
+  at: string;
+  card: string;
+  name: string;
+  packageName: string;
+  number: number;
+  classes: number;
+}
 
 export interface ChatAnswer {
   reply: string;
@@ -26,6 +48,9 @@ export interface ChatAnswer {
 interface Data {
   students: Student[];
   enrollments: Enrollment[];
+  attendance: Attendance[];
+  freezes: Freeze[];
+  reschedules: Reschedule[];
   audit: AuditEntry[];
 }
 
@@ -34,7 +59,18 @@ export class Store {
   readonly holidays = holidayMap(2021, new Date().getFullYear() + 2);
   readonly students = signal<Student[]>([]);
   readonly enrollments = signal<Enrollment[]>([]);
+  readonly attendance = signal<Attendance[]>([]);
+  readonly freezes = signal<Freeze[]>([]);
+  readonly reschedules = signal<Reschedule[]>([]);
   readonly audit = signal<AuditEntry[]>([]);
+
+  readonly usedBy = computed(() => {
+    const out = new Map<number, number>();
+    for (const a of this.attendance()) out.set(a.enrollmentId, (out.get(a.enrollmentId) ?? 0) + 1);
+    return out;
+  });
+
+  readonly frozenBy = computed(() => new Map(this.freezes().filter(f => !f.reactivated).map(f => [f.enrollmentId, f])));
 
   readonly fullName = computed(() => new Map(this.students().map(s => [s.id, `${s.lastNames} ${s.firstNames}`])));
 
@@ -68,8 +104,7 @@ export class Store {
       const data = await this.request<Data>('GET', '/datos');
       if (!data.students.length) return this.reset();
       this.students.set(data.students);
-      this.enrollments.set(data.enrollments);
-      this.audit.set(data.audit);
+      this.apply(data);
       this.online.set(true);
     } catch {
       this.online.set(false);
@@ -104,8 +139,149 @@ export class Store {
       .every(t => idx.text.includes(t) || idx.cards.some(c => c.startsWith(t)));
   }
 
+  private apply(d: Data) {
+    this.students.set(d.students);
+    this.enrollments.set(d.enrollments);
+    this.attendance.set(d.attendance ?? []);
+    this.freezes.set(d.freezes ?? []);
+    this.reschedules.set(d.reschedules ?? []);
+    this.audit.set(d.audit ?? []);
+  }
+
+  used(e: Enrollment) {
+    return this.usedBy().get(e.id) ?? 0;
+  }
+
+  remaining(e: Enrollment) {
+    return Math.max(0, e.classes - this.used(e));
+  }
+
+  status(e?: Enrollment): Status {
+    if (!e) return 'Sin inscripción';
+    const f = this.frozenBy().get(e.id), t = today();
+    if (f) return f.ret < t ? 'No volvió' : 'Congelada';
+    if (e.end < t) return 'Vencido';
+    if (this.used(e) >= e.classes) return 'Completado';
+    return 'Activo';
+  }
+
   studentStatus(id: number) {
-    return status(this.lastByStudent().get(id)?.end ?? '');
+    return this.status(this.lastByStudent().get(id));
+  }
+
+  nextCard() {
+    return String(Math.max(0, ...this.enrollments().map(e => Number(e.card) || 0)) + 1);
+  }
+
+  renewal(last: Enrollment): Enrollment {
+    const start = last.end >= today() ? iso(addDays(new Date(last.end + 'T00:00'), 1)) : today();
+    return { ...last, id: 0, start, end: '', card: this.nextCard(), cash: 0, qr: 0, total: 0 };
+  }
+
+  private nextId(list: { id: number }[]) {
+    return Math.max(0, ...list.map(x => x.id)) + 1;
+  }
+
+  private byCard(card: string, date: string) {
+    return this.enrollments().filter(e => e.card === card && e.start <= date)
+      .sort((a, b) => b.start.localeCompare(a.start) || b.id - a.id)[0];
+  }
+
+  markAttendance(card: string, date: string): { e: Enrollment; used: number; id: number } {
+    card = card.trim();
+    if (!card) throw new Error('Escriba el número de la tarjeta.');
+    if (date > today()) throw new Error('No se puede marcar asistencia en una fecha futura.');
+    const e = this.byCard(card, date);
+    if (!e) throw new Error(`No hay ninguna inscripción con la tarjeta N° ${card}.`);
+    const name = this.fullName().get(e.studentId) ?? '';
+    const f = this.frozenBy().get(e.id);
+    if (f) throw new Error(`La tarjeta N° ${card} de ${name} está congelada (vuelve el ${showDate(f.ret)}). Reactívela primero.`);
+    if (date > e.end) throw new Error(`La tarjeta N° ${card} de ${name} venció el ${showDate(e.end)}.`);
+    if (this.attendance().some(a => a.enrollmentId === e.id && a.date === date)) throw new Error(`${name} ya tiene marcada la asistencia del ${showDate(date)}.`);
+    if (this.used(e) >= e.classes) throw new Error(`${name} ya usó sus ${e.classes} clases.`);
+    const now = new Date();
+    const a: Attendance = { id: this.nextId(this.attendance()), enrollmentId: e.id, date, at: `${pad(now.getHours())}:${pad(now.getMinutes())}` };
+    this.attendance.update(list => [...list, a]);
+    this.sync('PUT', `/asistencias/${a.id}`, a);
+    this.log('crear', 'asistencia', `tarjeta ${card} de ${name}: ${date}`);
+    return { e, used: this.used(e), id: a.id };
+  }
+
+  undoAttendance(id: number) {
+    this.attendance.update(list => list.filter(a => a.id !== id));
+    this.sync('DELETE', `/asistencias/${id}`);
+  }
+
+  attendanceOn(date: string): AttendanceRow[] {
+    const byId = new Map(this.enrollments().map(e => [e.id, e]));
+    return this.attendance().filter(a => a.date === date).map(a => {
+      const e = byId.get(a.enrollmentId)!;
+      const number = this.attendance().filter(x => x.enrollmentId === a.enrollmentId && x.date <= date).length;
+      return { id: a.id, at: a.at, card: e?.card ?? '', name: this.fullName().get(e?.studentId) ?? '', packageName: e?.packageName ?? '', number, classes: e?.classes ?? 0 };
+    }).sort((a, b) => b.at.localeCompare(a.at) || b.id - a.id);
+  }
+
+  freeze(e: Enrollment, start: string, ret: string, reason: string, note: string) {
+    if (this.frozenBy().has(e.id)) throw new Error('Esta tarjeta ya está congelada.');
+    if (!reason) throw new Error('Elija el motivo.');
+    if (!start || !ret) throw new Error('Elija las dos fechas.');
+    if (ret <= start) throw new Error('La fecha de regreso debe ser después del inicio.');
+    const f: Freeze = { id: this.nextId(this.freezes()), enrollmentId: e.id, start, ret, reason, note: note.trim(), reactivated: '' };
+    this.freezes.update(list => [...list, f]);
+    this.sync('PUT', `/congelamientos/${f.id}`, f);
+    this.log('crear', 'congelamiento', `tarjeta ${e.card}: ${start} a ${ret} (${reason})`);
+  }
+
+  reactivatedEnd(e: Enrollment) {
+    return this.remaining(e) === 0 ? today() : this.computeEnd(today(), this.remaining(e), e.days);
+  }
+
+  reactivate(e: Enrollment): string {
+    const f = this.frozenBy().get(e.id);
+    if (!f) throw new Error('Esta tarjeta no está congelada.');
+    const end = this.reactivatedEnd(e);
+    const nf = { ...f, reactivated: today() };
+    this.freezes.update(list => list.map(x => (x.id === f.id ? nf : x)));
+    this.sync('PUT', `/congelamientos/${f.id}`, nf);
+    this.saveEnrollment({ ...e, end });
+    return end;
+  }
+
+  rescheduleStatus(r: Reschedule) {
+    if (this.attendance().some(a => a.enrollmentId === r.enrollmentId && a.date === r.agreed)) return 'Repuesta';
+    return r.agreed < today() ? 'Perdida' : 'Pendiente';
+  }
+
+  addReschedule(e: Enrollment, missed: string, agreed: string, reason: string, note: string) {
+    if (!reason) throw new Error('Elija el motivo.');
+    if (!missed || !agreed) throw new Error('Elija las dos fechas.');
+    if (agreed > e.end) throw new Error(`La fecha de reposición no puede pasar del vencimiento (${showDate(e.end)}).`);
+    if (agreed < missed) throw new Error('La fecha de reposición debe ser después de la falta.');
+    if (missed < e.start) throw new Error('La falta debe ser después del inicio del paquete.');
+    const r: Reschedule = { id: this.nextId(this.reschedules()), enrollmentId: e.id, missed, agreed, reason, note: note.trim() };
+    this.reschedules.update(list => [...list, r]);
+    this.sync('PUT', `/reprogramaciones/${r.id}`, r);
+    this.log('crear', 'reprogramación', `tarjeta ${e.card}: faltó ${missed}, repone ${agreed} (${reason})`);
+  }
+
+  novelties(studentId: number): Novelty[] {
+    const es = new Map(this.enrollments().filter(e => e.studentId === studentId).map(e => [e.id, e]));
+    const out: Novelty[] = [];
+    for (const f of this.freezes()) {
+      const e = es.get(f.enrollmentId);
+      if (!e) continue;
+      const state = f.reactivated ? `Volvió el ${showDate(f.reactivated)}` : f.ret < today() ? 'No volvió' : 'Congelada';
+      out.push({ key: 'f' + f.id, date: f.start, card: e.card, kind: 'Congelamiento', detail: `Del ${showDate(f.start)} al ${showDate(f.ret)} · ${f.reason}`, state, note: f.note,
+        remove: () => { this.freezes.update(l => l.filter(x => x.id !== f.id)); this.sync('DELETE', `/congelamientos/${f.id}`); } });
+    }
+    for (const r of this.reschedules()) {
+      const e = es.get(r.enrollmentId);
+      if (!e) continue;
+      out.push({ key: 'r' + r.id, date: r.missed, card: e.card, kind: 'Reprogramación', detail: `Faltó el ${showDate(r.missed)} · repone el ${showDate(r.agreed)} · ${r.reason}`,
+        state: this.rescheduleStatus(r), note: r.note,
+        remove: () => { this.reschedules.update(l => l.filter(x => x.id !== r.id)); this.sync('DELETE', `/reprogramaciones/${r.id}`); } });
+    }
+    return out.sort((a, b) => b.date.localeCompare(a.date));
   }
 
   history(studentId: number): Enrollment[] {
@@ -166,6 +342,9 @@ export class Store {
     if (!e) return;
     this.log('eliminar', 'inscripción', `tarjeta ${e.card} de ${this.fullName().get(e.studentId)}`);
     this.enrollments.update(list => list.filter(x => x.id !== id));
+    this.attendance.update(list => list.filter(x => x.enrollmentId !== id));
+    this.freezes.update(list => list.filter(x => x.enrollmentId !== id));
+    this.reschedules.update(list => list.filter(x => x.enrollmentId !== id));
     this.sync('DELETE', `/inscripciones/${id}`);
   }
 
@@ -173,9 +352,7 @@ export class Store {
     const d = this.seed();
     try {
       await this.request('POST', '/datos/demo', d);
-      this.students.set(d.students);
-      this.enrollments.set(d.enrollments);
-      this.audit.set([]);
+      this.apply(d);
       this.online.set(true);
       this.error.set('');
     } catch {
@@ -258,6 +435,46 @@ export class Store {
       card += rnd(30) === 0 ? 2 : 1;
       return { ...e, id: n + 1, card: String(card) };
     });
-    return { students, enrollments, audit: [] };
+    const attendance: Attendance[] = [];
+    const freezes: Freeze[] = [];
+    const reschedules: Reschedule[] = [];
+    const t = today();
+    const hour = `${pad(now.getHours())}:${pad(now.getMinutes())}`;
+    const latest = new Map<number, Enrollment>();
+    for (const e of enrollments) latest.set(e.studentId, e);
+    const frozen = new Map<number, string>();
+    let k = 0;
+    for (const e of latest.values()) {
+      if (e.end < t || e.start > t) continue;
+      if (k % 23 === 3) frozen.set(e.id, iso(addDays(now, -2 - rnd(6))));
+      k++;
+    }
+    for (const e of enrollments) {
+      const days = parseDays(e.days);
+      const stop = frozen.get(e.id) ?? t;
+      let d = new Date(e.start + 'T00:00'), n = 0;
+      while (n < e.classes && iso(d) <= e.end && iso(d) <= stop) {
+        const day = iso(d);
+        if (days.includes(d.getDay()) && !this.holidays.has(day) && (day < t || e.schedule <= hour) && day !== stop && rnd(10) > 0) {
+          const at = `${e.schedule.slice(0, 2)}:${pad(rnd(15))}`;
+          attendance.push({ id: attendance.length + 1, enrollmentId: e.id, date: day, at });
+          n++;
+        }
+        d = addDays(d, 1);
+      }
+    }
+    let i = 0;
+    for (const [id, start] of frozen) {
+      const ret = i % 3 === 2 ? iso(addDays(now, -1)) : iso(addDays(now, 7 + rnd(20)));
+      freezes.push({ id: ++i, enrollmentId: id, start, ret, reason: pick(absenceReasons), note: rnd(2) ? 'Certificado médico' : '', reactivated: '' });
+    }
+    for (const e of enrollments) {
+      if (rnd(14) !== 0 || e.start > t) continue;
+      const missed = iso(addDays(new Date(e.start + 'T00:00'), 2 + rnd(5)));
+      const agreed = iso(addDays(new Date(missed + 'T00:00'), 2 + rnd(4)));
+      if (agreed > e.end) continue;
+      reschedules.push({ id: reschedules.length + 1, enrollmentId: e.id, missed, agreed, reason: pick(absenceReasons), note: '' });
+    }
+    return { students, enrollments, attendance, freezes, reschedules, audit: [] };
   }
 }

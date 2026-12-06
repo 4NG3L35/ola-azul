@@ -12,8 +12,12 @@ const de = (l) => (l.startsWith('el ') ? 'del ' + l.slice(3) : 'de ' + l);
 const months = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 const LAST = `ultima AS (
-  SELECT * FROM inscripciones i WHERE NOT EXISTS (
+  SELECT i.*, (SELECT COUNT(*) FROM asistencias s WHERE s.enrollmentId = i.id) AS usadas,
+    EXISTS (SELECT 1 FROM congelamientos c WHERE c.enrollmentId = i.id AND c.reactivated = '') AS congelada
+  FROM inscripciones i WHERE NOT EXISTS (
     SELECT 1 FROM inscripciones j WHERE j.studentId = i.studentId AND (j.start > i.start OR (j.start = i.start AND j.id > i.id))))`;
+const ACTIVE = (u) => `${u}end >= ? AND ${u}congelada = 0 AND ${u}usadas < ${u}classes`;
+const STATE = (u) => `CASE WHEN ${u}congelada = 1 THEN 'Congelada' WHEN ${u}end < ? THEN 'Vencido' WHEN ${u}usadas >= ${u}classes THEN 'Completado' ELSE 'Activo' END`;
 
 function query(sql, params, reply, columns) {
   const rows = db.prepare(sql).all(...params);
@@ -49,6 +53,28 @@ function parse(text) {
      FROM inscripciones i JOIN alumnos a ON a.id = i.studentId WHERE i.card = ?`,
     [today, card[1]], (r) => (r.length ? `La tarjeta N° ${card[1]} es de ${r[0].alumno}.` : `No hay ninguna inscripción con la tarjeta N° ${card[1]}.`));
 
+  if (/asisti|asistencia|marcaron|vinieron|llegaron/.test(t)) {
+    const p = period(t) ?? { from: today, to: today, label: 'hoy' };
+    return query(
+      `SELECT s.date AS fecha, s.at AS hora, i.card AS tarjeta, a.lastNames || ' ' || a.firstNames AS alumno, i.schedule AS horario
+       FROM asistencias s JOIN inscripciones i ON i.id = s.enrollmentId JOIN alumnos a ON a.id = i.studentId WHERE s.date BETWEEN ? AND ? ORDER BY s.date DESC, s.at DESC`,
+      [p.from, p.to], (r) => `Asistencias ${de(p.label)}: ${r.length}.`);
+  }
+
+  if (/reprogram|repone|reposicion/.test(t)) {
+    const pend = /pendiente/.test(t);
+    return query(
+      `SELECT * FROM (SELECT i.card AS tarjeta, a.lastNames || ' ' || a.firstNames AS alumno, r.missed AS falto, r.agreed AS repone, r.reason AS motivo,
+         CASE WHEN EXISTS (SELECT 1 FROM asistencias s WHERE s.enrollmentId = r.enrollmentId AND s.date = r.agreed) THEN 'Repuesta' WHEN r.agreed < ? THEN 'Perdida' ELSE 'Pendiente' END AS estado
+       FROM reprogramaciones r JOIN inscripciones i ON i.id = r.enrollmentId JOIN alumnos a ON a.id = i.studentId) WHERE ${pend ? "estado = 'Pendiente'" : '1'} ORDER BY repone DESC`,
+      [today], (r) => (pend ? `Hay ${r.length} reprogramaciones pendientes.` : `Hay ${r.length} reprogramaciones registradas.`));
+  }
+
+  if (/congelad/.test(t)) return query(
+    `SELECT i.card AS tarjeta, a.lastNames || ' ' || a.firstNames AS alumno, c.start AS desde, c.ret AS vuelve, c.reason AS motivo
+     FROM congelamientos c JOIN inscripciones i ON i.id = c.enrollmentId JOIN alumnos a ON a.id = i.studentId WHERE c.reactivated = '' ORDER BY c.ret`,
+    [], (r) => `Hay ${r.length} tarjetas congeladas.`);
+
   if (/ingreso|recaud|cobr|ganan|ventas|dinero|plata|efectivo|qr/.test(t)) {
     const p = period(t) ?? { from: `${today.slice(0, 7)}-01`, to: `${today.slice(0, 7)}-31`, label: 'este mes' };
     return query(
@@ -72,16 +98,16 @@ function parse(text) {
     const h = `${pad(hour[1])}:${hour[2] ?? '00'}`;
     return query(
       `WITH ${LAST} SELECT a.lastNames || ' ' || a.firstNames AS alumno, u.level AS nivel, u.packageName AS paquete, u.end AS vence
-       FROM ultima u JOIN alumnos a ON a.id = u.studentId WHERE u.schedule = ? AND u.end >= ? ORDER BY alumno`,
+       FROM ultima u JOIN alumnos a ON a.id = u.studentId WHERE u.schedule = ? AND ${ACTIVE('u.')} ORDER BY alumno`,
       [h, today], (r) => `En el horario de las ${h} hay ${r.length} nadadores activos.`);
   }
 
   if (/activo|nadando|vigente/.test(t) && /horario|por hora|distribu/.test(t) || /nadadores activos/.test(t)) return query(
-    `WITH ${LAST} SELECT schedule AS horario, COUNT(*) AS activos FROM ultima WHERE end >= ? GROUP BY schedule ORDER BY schedule`,
+    `WITH ${LAST} SELECT schedule AS horario, COUNT(*) AS activos FROM ultima WHERE ${ACTIVE('')} GROUP BY schedule ORDER BY schedule`,
     [today], (r) => `Hay ${r.reduce((s, x) => s + x.activos, 0)} nadadores activos repartidos en ${r.length} horarios.`);
 
   if (/activo|vigente/.test(t)) return query(
-    `WITH ${LAST} SELECT COUNT(*) AS activos FROM ultima WHERE end >= ?`, [today], (r) => `Hay ${r[0].activos} alumnos con paquete activo.`);
+    `WITH ${LAST} SELECT COUNT(*) AS activos FROM ultima WHERE ${ACTIVE('')}`, [today], (r) => `Hay ${r[0].activos} alumnos con paquete activo.`);
 
   if (/cuant|total|numero/.test(t) && /alumno|nadador|estudiante|registrad/.test(t)) return query(
     `SELECT COUNT(*) AS alumnos, SUM(gender = 'F') AS mujeres, SUM(gender = 'M') AS varones, SUM(guardianName <> '') AS menores_con_tutor FROM alumnos`,
@@ -96,7 +122,7 @@ function parse(text) {
     [], (r) => (r.length ? `Se aplicaron descuentos en ${r.reduce((s, x) => s + x.inscripciones, 0)} inscripciones.` : 'No hay descuentos registrados.'));
 
   if (/nivel/.test(t)) return query(
-    `WITH ${LAST} SELECT level AS nivel, COUNT(*) AS activos FROM ultima WHERE end >= ? GROUP BY level ORDER BY activos DESC`,
+    `WITH ${LAST} SELECT level AS nivel, COUNT(*) AS activos FROM ultima WHERE ${ACTIVE('')} GROUP BY level ORDER BY activos DESC`,
     [today], 'Nadadores activos por nivel.');
 
   if (/inscripci|inscrib|nuevo/.test(t)) {
@@ -114,30 +140,33 @@ function parse(text) {
     if (ci || words.length) {
       const where = ci ? 'a.ci = ?' : words.map(() => "(norm(a.lastNames || ' ' || a.firstNames || ' ' || a.ci) LIKE ?)").join(' AND ');
       return query(
-        `WITH ${LAST} SELECT a.id, a.lastNames || ' ' || a.firstNames AS alumno, a.ci, a.phone AS celular, u.card AS tarjeta, u.schedule AS horario, u.end AS vence, CASE WHEN u.end >= ? THEN 'Activo' WHEN u.end IS NULL THEN 'Sin inscripción' ELSE 'Vencido' END AS estado
+        `WITH ${LAST} SELECT a.id, a.lastNames || ' ' || a.firstNames AS alumno, a.ci, a.phone AS celular, u.card AS tarjeta, u.schedule AS horario, u.end AS vence, CASE WHEN u.end IS NULL THEN 'Sin inscripción' ELSE ${STATE('u.')} END AS estado
          FROM alumnos a LEFT JOIN ultima u ON u.studentId = a.id WHERE ${where} ORDER BY alumno`,
         [today, ...(ci ? [ci[1]] : words.map((w) => `%${w}%`))], (r) => (r.length ? `Encontré ${r.length} alumno(s).` : 'No encontré alumnos con ese dato.'));
     }
   }
 
-  return { help: true, reply: 'Puedo responder sobre alumnos, inscripciones, tarjetas, horarios, ingresos, paquetes y vencimientos. Prueba con: "¿cuántos alumnos activos hay?", "ingresos de este mes", "¿quién termina esta semana?", "horario de las 18:00", "tarjeta 7010" o "busca a Rojas".', rows: [], columns: [] };
+  return { help: true, reply: 'Puedo responder sobre alumnos, asistencias, inscripciones, tarjetas congeladas, horarios, ingresos, paquetes y vencimientos. Prueba con: "¿cuántos alumnos activos hay?", "ingresos de este mes", "¿quién termina esta semana?", "horario de las 18:00", "tarjeta 7010" o "busca a Rojas".', rows: [], columns: [] };
 }
 
 const SCHEMA = `alumnos(id, lastNames, firstNames, ci, birthDate, gender 'M'|'F', address, phone, guardianName, guardianPhone)
 paquetes(id, name, classes, price, daysPerWeek, defaultDays)
 inscripciones(id, studentId -> alumnos.id, packageId, packageName, classes, course, level 'BASICO'|'MEDIO'|'AVANZADO', schedule 'HH:MM', days, start 'YYYY-MM-DD', end 'YYYY-MM-DD', price, discount, discountReason, total, cash, qr, card)
-Un alumno está activo si su inscripción más reciente tiene end >= fecha de hoy.`;
+asistencias(id, enrollmentId -> inscripciones.id, date 'YYYY-MM-DD', at 'HH:MM')
+congelamientos(id, enrollmentId -> inscripciones.id, start, ret, reason, note, reactivated '' si sigue congelada)
+reprogramaciones(id, enrollmentId -> inscripciones.id, missed, agreed, reason, note)
+Clases usadas de una inscripción = cantidad de asistencias. Un alumno está activo si su inscripción más reciente tiene end >= hoy, no está congelada y le quedan clases.`;
 
 const OLLAMA = process.env.OLLAMA_URL ?? 'http://localhost:11434';
 const MODEL = process.env.OLLAMA_MODEL ?? 'gemma3';
 const ro = new DatabaseSync(fileURLToPath(new URL('../olaazul.db', import.meta.url)), { readOnly: true });
 ro.function('norm', (v) => norm(String(v ?? '')));
 
-async function gemma(system, user, json) {
+async function gemma(system, user, json, temperature = 0) {
   const r = await fetch(`${OLLAMA}/api/chat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODEL, stream: false, format: json ? 'json' : undefined, options: { temperature: 0 }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
+    body: JSON.stringify({ model: MODEL, stream: false, format: json ? 'json' : undefined, options: { temperature }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }),
     signal: AbortSignal.timeout(90000),
   });
   if (!r.ok) throw new Error(`Ollama ${r.status}`);
@@ -146,15 +175,16 @@ async function gemma(system, user, json) {
 
 const SQL_PROMPT = () => `Eres el asistente de Ola Azul, una escuela de natación. Hoy es ${iso(new Date())}. Base SQLite:
 ${SCHEMA}
-Si la pregunta necesita datos, responde {"sql":"SELECT ..."} con una sola consulta SELECT de SQLite. Pon alias en español a cada columna del SELECT (packageName AS paquete) y une alumnos para mostrar nombres (a.lastNames || ' ' || a.firstNames AS alumno). Para contar alumnos usa COUNT(DISTINCT a.id). Ventas, ingresos y paquetes vendidos salen de inscripciones (packageName, total, cash, qr). Para buscar texto usa norm(columna) LIKE '%palabra%' en minúsculas y sin tildes.
+Si la pregunta necesita datos, responde {"sql":"SELECT ..."} con una sola consulta SELECT de SQLite. Pon alias en español a cada columna del SELECT (packageName AS paquete) y une alumnos para mostrar nombres (a.lastNames || ' ' || a.firstNames AS alumno). Para contar alumnos usa COUNT(DISTINCT a.id). Ventas, ingresos y paquetes vendidos salen de inscripciones (packageName, total, cash, qr). Es SQLite: para fechas usa substr(date, 1, 4) o strftime('%Y-%m', date) y date('now','localtime'); no uses DATE_PART, EXTRACT, YEAR() ni CURRENT_DATE. Asistencias, congelamientos y reprogramaciones se unen con inscripciones por enrollmentId = i.id, y de ahí con alumnos por i.studentId. Para buscar texto usa norm(columna) LIKE '%palabra%' en minúsculas y sin tildes.
 Si es un saludo o una pregunta general sin datos, responde {"sql":null,"reply":"respuesta corta en español"}.
 Ejemplos:
 "¿cuántos alumnos hay?" -> {"sql":"SELECT COUNT(*) AS alumnos FROM alumnos"}
-"alumnos activos" -> {"sql":"WITH ${LAST.replace(/\s+/g, ' ').replace(/"/g, "'")} SELECT COUNT(*) AS activos FROM ultima WHERE end >= date('now','localtime')"}
+"alumnos activos" -> {"sql":"WITH ${LAST.replace(/\s+/g, ' ').replace(/"/g, "'")} SELECT COUNT(*) AS activos FROM ultima WHERE end >= date('now','localtime') AND congelada = 0 AND usadas < classes"}
+"alumno con más asistencias en 2026" -> {"sql":"SELECT a.lastNames || ' ' || a.firstNames AS alumno, COUNT(*) AS asistencias FROM asistencias s JOIN inscripciones i ON i.id = s.enrollmentId JOIN alumnos a ON a.id = i.studentId WHERE substr(s.date, 1, 4) = '2026' GROUP BY a.id ORDER BY asistencias DESC LIMIT 5"}
 "ingresos de marzo de 2026" -> {"sql":"SELECT SUM(total) AS total, SUM(cash) AS efectivo, SUM(qr) AS qr FROM inscripciones WHERE start BETWEEN '2026-03-01' AND '2026-03-31'"}
 Responde solo JSON.`;
 
-const REPLY_PROMPT = 'Eres el asistente de Ola Azul, una escuela de natación. Con la pregunta y el resultado de la consulta, responde en español en una o dos frases, con las cifras exactas del resultado. Montos en Bs; redondea los decimales a uno. Si hay un dato verificado, respétalo tal cual. Un valor null equivale a 0. No inventes datos ni menciones SQL.';
+const REPLY_PROMPT = 'Eres el asistente de Ola Azul, una escuela de natación. Con la pregunta y el resultado de la consulta, responde en español en una o dos frases, con las cifras exactas del resultado. Montos en Bs; redondea los decimales a uno. Si hay un dato verificado, respétalo tal cual. Un valor null equivale a 0. Si la pregunta pide un cálculo que no está hecho en las filas, no lo calcules: describe lo que muestran. No inventes datos ni menciones SQL.';
 
 async function phrase(text, r) {
   const sample = JSON.stringify(r.rows.slice(0, 20).map((v) => Object.fromEntries(r.columns.map((c, i) => [c, v[i]]))));
@@ -164,7 +194,7 @@ async function phrase(text, r) {
 async function askAI(text) {
   let prompt = text;
   for (let i = 0; i < 2; i++) {
-    const out = JSON.parse((await gemma(SQL_PROMPT(), prompt, true)).match(/\{[\s\S]*\}/)[0]);
+    const out = JSON.parse((await gemma(SQL_PROMPT(), prompt, true, i * 0.4)).match(/\{[\s\S]*\}/)[0]);
     if (!out.sql) {
       if (!out.reply) throw new Error('sin respuesta');
       return { reply: out.reply, rows: [], columns: [], engine: MODEL };

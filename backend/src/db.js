@@ -44,6 +44,30 @@ CREATE TABLE IF NOT EXISTS inscripciones (
   qr REAL NOT NULL DEFAULT 0,
   card TEXT NOT NULL DEFAULT ''
 );
+CREATE TABLE IF NOT EXISTS asistencias (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  date TEXT NOT NULL,
+  at TEXT NOT NULL,
+  UNIQUE (enrollmentId, date)
+);
+CREATE TABLE IF NOT EXISTS congelamientos (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  start TEXT NOT NULL,
+  ret TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  reactivated TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS reprogramaciones (
+  id INTEGER PRIMARY KEY,
+  enrollmentId INTEGER NOT NULL REFERENCES inscripciones(id),
+  missed TEXT NOT NULL,
+  agreed TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS auditoria (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL,
@@ -65,6 +89,10 @@ if (db.prepare('SELECT COUNT(*) n FROM paquetes').get().n === 0) {
 
 export const studentFields = ['id', 'lastNames', 'firstNames', 'ci', 'birthDate', 'gender', 'address', 'phone', 'guardianName', 'guardianPhone'];
 export const enrollmentFields = ['id', 'studentId', 'packageId', 'packageName', 'classes', 'course', 'level', 'schedule', 'days', 'start', 'end', 'price', 'discount', 'discountReason', 'total', 'cash', 'qr', 'card'];
+
+export const attendanceFields = ['id', 'enrollmentId', 'date', 'at'];
+export const freezeFields = ['id', 'enrollmentId', 'start', 'ret', 'reason', 'note', 'reactivated'];
+export const rescheduleFields = ['id', 'enrollmentId', 'missed', 'agreed', 'reason', 'note'];
 
 export const upsert = (table, fields, row) =>
   db.prepare(`INSERT OR REPLACE INTO ${table} (${fields}) VALUES (${fields.map(() => '?')})`).run(...fields.map((f) => row[f] ?? ''));

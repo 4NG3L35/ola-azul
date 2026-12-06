@@ -74,7 +74,7 @@ export class Home {
   protected readonly names = this.store.fullName;
 
   private month = today().slice(0, 7);
-  protected active = computed(() => [...this.store.lastByStudent().values()].filter(e => e.end >= today()).length);
+  protected active = computed(() => [...this.store.lastByStudent().values()].filter(e => this.store.status(e) === 'Activo').length);
   protected monthEnrollments = computed(() => this.store.enrollments().filter(e => e.start.startsWith(this.month)));
   protected monthIncome = computed(() => this.monthEnrollments().reduce((s, e) => s + e.cash + e.qr, 0));
   protected recent = computed(() => [...this.store.enrollments()].sort((a, b) => b.id - a.id).slice(0, 8));
@@ -85,7 +85,7 @@ export class Home {
     const t = today(), dow = String(new Date().getDay());
     const count = new Map<string, number>();
     for (const e of this.store.enrollments()) {
-      if (e.start <= t && e.end >= t && e.days.includes(dow)) count.set(e.schedule, (count.get(e.schedule) ?? 0) + 1);
+      if (e.start <= t && e.end >= t && e.days.includes(dow) && !this.store.frozenBy().has(e.id)) count.set(e.schedule, (count.get(e.schedule) ?? 0) + 1);
     }
     return [...count].sort((a, b) => a[0].localeCompare(b[0]));
   });

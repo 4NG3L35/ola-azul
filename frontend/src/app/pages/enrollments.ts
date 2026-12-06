@@ -2,8 +2,10 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Enrollment } from '../models';
 import { Store } from '../store';
-import { money, showDate, status } from '../dates';
+import { money, showDate, statusClass } from '../dates';
 import { EnrollmentForm } from './enrollment-form';
+import { Confirm } from '../confirm';
+import { Icon } from '../icon';
 
 export function payment(cash: number, qr: number) {
   if (cash > 0 && qr > 0) return 'Mixto';
@@ -14,7 +16,7 @@ export function payment(cash: number, qr: number) {
 
 @Component({
   selector: 'page-enrollments',
-  imports: [FormsModule, EnrollmentForm],
+  imports: [FormsModule, EnrollmentForm, Icon],
   template: `
     <div class="head">
       <div>
@@ -24,7 +26,9 @@ export function payment(cash: number, qr: number) {
       <button (click)="open(0)">+ Nueva inscripción</button>
     </div>
     <div class="toolbar">
-      <input class="grow" [ngModel]="query()" (ngModelChange)="query.set($event)" placeholder="Buscar por alumno, CI o N° de tarjeta" />
+      <label class="search grow"><app-icon name="search" />
+        <input [ngModel]="query()" (ngModelChange)="query.set($event)" placeholder="Buscar por alumno, CI o N° de tarjeta" />
+      </label>
       <button class="secondary" [disabled]="!selectedId()" (click)="open(selectedId())">Editar</button>
       <button class="danger" [disabled]="!selectedId()" (click)="remove()">Eliminar</button>
     </div>
@@ -39,7 +43,7 @@ export function payment(cash: number, qr: number) {
               <td>{{ e.card }}</td><td>{{ names().get(e.studentId) }}</td><td>{{ e.packageName }}</td>
               <td>{{ show(e.start) }}</td><td>{{ show(e.end) }}</td><td class="num">{{ money(e.total) }}</td>
               <td>{{ pay(e.cash, e.qr) }}</td>
-              <td><span class="badge {{ statusOf(e.end) }}">{{ statusOf(e.end) }}</span></td>
+              <td><span class="badge {{ cls(store.status(e)) }}">{{ store.status(e) }}</span></td>
             </tr>
           } @empty {
             <tr><td colspan="8" class="empty">No hay inscripciones que coincidan.</td></tr>
@@ -54,9 +58,10 @@ export function payment(cash: number, qr: number) {
 })
 export class Enrollments {
   protected store = inject(Store);
+  private confirm = inject(Confirm);
   protected readonly money = money;
   protected readonly show = showDate;
-  protected readonly statusOf = status;
+  protected readonly cls = statusClass;
   protected readonly pay = payment;
   protected readonly names = this.store.fullName;
 
@@ -85,9 +90,9 @@ export class Enrollments {
     this.selectedId.set(e.id);
   }
 
-  remove() {
+  async remove() {
     const e = this.store.enrollments().find(x => x.id === this.selectedId());
-    if (!e || !confirm(`¿Eliminar la inscripción de la tarjeta N° ${e.card} (${this.names().get(e.studentId)})?`)) return;
+    if (!e || !(await this.confirm.ask('Eliminar inscripción', `¿Eliminar la inscripción de la tarjeta N° ${e.card} (${this.names().get(e.studentId)})? También se borran sus asistencias y novedades.`, 'Eliminar', true))) return;
     this.store.deleteEnrollment(e.id);
     this.selectedId.set(0);
   }

@@ -4,7 +4,7 @@ Sistema web de una escuela de natación ficticia: frontend en Angular, backend e
 
 | Carpeta | Contenido |
 |---|---|
-| `frontend` | Angular 21: inicio, alumnos, inscripciones, tarjetas, reportes y asistente IA |
+| `frontend` | Angular 21: inicio, asistencia, alumnos con ficha, inscripciones, tarjetas, reportes y asistente IA |
 | `backend` | Express 5 + SQLite (`node:sqlite`): API REST y chatbot |
 | `backend/database.sql` | Esquema de la base de datos |
 | `AGENTE_IA.md` | Cómo se desarrolló el proyecto con un agente de IA |
@@ -33,18 +33,24 @@ Abrir http://localhost:4200
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | /api/datos | Alumnos, inscripciones, paquetes y auditoría |
+| GET | /api/datos | Alumnos, inscripciones, paquetes, asistencias, congelamientos, reprogramaciones y auditoría |
 | POST | /api/datos/demo | Carga los datos de ejemplo |
 | GET | /api/alumnos | Lista de alumnos |
 | PUT | /api/alumnos/:id | Crea o actualiza un alumno |
 | DELETE | /api/alumnos/:id | Elimina un alumno sin inscripciones |
 | GET | /api/inscripciones | Lista de inscripciones |
 | PUT | /api/inscripciones/:id | Crea o actualiza una inscripción |
-| DELETE | /api/inscripciones/:id | Elimina una inscripción |
+| DELETE | /api/inscripciones/:id | Elimina una inscripción con sus asistencias y novedades |
+| PUT | /api/asistencias/:id | Marca una asistencia (una por día y tarjeta) |
+| DELETE | /api/asistencias/:id | Deshace una asistencia |
+| PUT | /api/congelamientos/:id | Congela o reactiva una tarjeta |
+| DELETE | /api/congelamientos/:id | Elimina un congelamiento |
+| PUT | /api/reprogramaciones/:id | Registra una clase reprogramada |
+| DELETE | /api/reprogramaciones/:id | Elimina una reprogramación |
 | POST | /api/chat | Pregunta al asistente IA |
 
 ## Asistente IA
 
-Ejemplos: "¿Cuántos alumnos activos hay?", "Nadadores activos por horario", "Ingresos de este mes", "¿Quién termina su paquete esta semana?", "Horario de las 18:00", "Tarjeta 7010", "Busca a Rojas", "Paquetes y precios".
+Ejemplos: "¿Cuántos alumnos activos hay?", "Asistencias de hoy", "Tarjetas congeladas", "Reprogramaciones pendientes", "Nadadores activos por horario", "Ingresos de este mes", "¿Quién termina su paquete esta semana?", "Horario de las 18:00", "Tarjeta 7010", "Busca a Rojas", "Paquetes y precios".
 
 El chatbot usa IA generativa con gemma3 en Ollama (`OLLAMA_URL` y `OLLAMA_MODEL` son opcionales). Las preguntas frecuentes las resuelve un intérprete con consultas SQL fijas y gemma3 redacta la respuesta; las demás preguntas, como "¿qué paquete se vende más?", las convierte gemma3 en SQL de solo lectura. Si Ollama no está disponible, responde el intérprete. Cada respuesta muestra el motor que respondió y la consulta SQL.

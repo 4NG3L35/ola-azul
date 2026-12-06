@@ -1,6 +1,6 @@
 <aside class="side">
   <div class="brand">
-    <span class="logo">≈</span>
+    <span class="logo"><app-icon name="wave" [size]="24" /></span>
     <div>
       <h1>Ola Azul</h1>
       <small>Escuela de Natación</small>
@@ -8,7 +8,7 @@
   </div>
   <nav>
     @for (n of nav; track n.path) {
-      <a [routerLink]="n.path" routerLinkActive="active"><span>{{ n.icon }}</span>{{ n.label }}</a>
+      <a [routerLink]="n.path" routerLinkActive="active"><app-icon [name]="n.icon" />{{ n.label }}</a>
     }
   </nav>
   <small class="server" [class.off]="!store.online()">{{ store.online() ? 'Servidor conectado' : 'Servidor desconectado' }}</small>
@@ -20,3 +20,4 @@
   }
   <router-outlet />
 </main>
+<app-confirm />
