@@ -80,7 +80,6 @@ ola-azul-angular/
         ├── dates.ts             ← feriados, Pascua, fecha final, formatos
         ├── store.ts             ← servicio de datos con signals + localStorage
         └── pages/
-            ├── home.ts              ← Inicio: indicadores, clases de hoy, feriados
             ├── students.ts          ← Alumnos: búsqueda, filtro Activos/Vencidos, historial, formulario
             ├── enrollments.ts       ← Inscripciones: listado, búsqueda, editar y eliminar
             ├── enrollment-form.ts   ← Formulario de inscripción (compartido)
@@ -90,7 +89,6 @@ ola-azul-angular/
 
 | Pantalla | Qué hace |
 |---|---|
-| Inicio | Alumnos registrados, nadadores activos, inscripciones e ingresos del mes, clases de hoy por horario, últimas inscripciones y próximos feriados |
 | Alumnos | Búsqueda sin tildes por apellido, nombre, CI o tarjeta; filtro Todos/Activos/Vencidos; historial del alumno; alta, edición y eliminación |
 | Inscripciones | Las inscripciones más recientes, búsqueda, edición y eliminación |
 | Formulario de inscripción | Paquete, días de clase, fecha final automática con feriados, descuento con motivo obligatorio, efectivo + QR que se cuadran solos |
@@ -175,3 +173,15 @@ Preguntas que entiende el asistente: alumnos activos, activos por horario o nive
 
 **Pruebas que hizo el agente:** en Chrome sin interfaz marcó asistencias (correcta, repetida y en tarjeta congelada), congeló, reactivó, reprogramó y renovó desde la ficha, y revisó con capturas todas las pantallas. Probó el chatbot con preguntas nuevas sobre asistencias, congelamientos y reprogramaciones.
 
+## 13. Inscribir desde Alumnos y Configuración
+
+**Instrucción del estudiante:** la inscripción debía ser igual que en el flujo del sistema de escritorio: desde Alumnos se presiona Inscribir y ahí mismo se elige o se registra al alumno. La pantalla Inicio no corresponde a ese flujo y faltaba la Configuración.
+
+| Parte | Qué hizo el agente |
+|---|---|
+| Inscribir | Un solo formulario en tres columnas: Alumno, Clases, y Fechas y pago. En Alumno se busca por apellido, nombre o CI; si no existe, "Alumno nuevo" muestra sus datos en la misma ventana. Al elegir un alumno que ya tuvo una tarjeta, se llenan los datos de su última inscripción y se muestra su N° y vencimiento. Días y nivel se eligen con botones; la forma de pago (Efectivo, QR o Mixto) cuadra los montos sola. Al guardar se crea el alumno (si es nuevo) y la inscripción, y se abre su ficha. Lo usan Alumnos, Inscripciones y la ficha (Renovar). |
+| Inicio | Se quitó. El sistema abre en Asistencia, que es lo primero que se usa en la recepción. |
+| Configuración | Pestañas Paquetes y Feriados y cierres. Los paquetes se crean y editan (nombre, clases, precio, días por semana, activo o inactivo); uno inactivo no aparece al inscribir. Los feriados nacionales están en la tabla `feriados` y se pueden agregar días cerrados por mantenimiento u otro motivo: antes de guardar avisa cuántas tarjetas activas tenían clase ese día, y al guardar su fecha final se corre una clase. Quitar un día cerrado las devuelve una clase antes. |
+| Backend | Columna `active` en `paquetes`, tabla `feriados` cargada con los feriados de 2021 en adelante, rutas `PUT /api/paquetes/:id`, `PUT` y `DELETE /api/feriados/:fecha`, y el chatbot conoce la tabla nueva. |
+
+**Pruebas que hizo el agente:** en Chrome sin interfaz inscribió a un alumno existente (se llenaron los datos de su última tarjeta) y a uno nuevo con pago mixto; verificó el aviso cuando no se elige alumno; editó un paquete; agregó un día cerrado (25 tarjetas corrieron su fecha final) y lo quitó (volvieron a su fecha). Los datos de prueba se borraron al terminar.

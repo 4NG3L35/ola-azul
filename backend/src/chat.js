@@ -150,7 +150,8 @@ function parse(text) {
 }
 
 const SCHEMA = `alumnos(id, lastNames, firstNames, ci, birthDate, gender 'M'|'F', address, phone, guardianName, guardianPhone)
-paquetes(id, name, classes, price, daysPerWeek, defaultDays)
+paquetes(id, name, classes, price, daysPerWeek, defaultDays, active 1|0)
+feriados(date 'YYYY-MM-DD', name, kind 'Feriado'|'Mantenimiento'|'Otro cierre') días que la escuela no atiende
 inscripciones(id, studentId -> alumnos.id, packageId, packageName, classes, course, level 'BASICO'|'MEDIO'|'AVANZADO', schedule 'HH:MM', days, start 'YYYY-MM-DD', end 'YYYY-MM-DD', price, discount, discountReason, total, cash, qr, card)
 asistencias(id, enrollmentId -> inscripciones.id, date 'YYYY-MM-DD', at 'HH:MM')
 congelamientos(id, enrollmentId -> inscripciones.id, start, ret, reason, note, reactivated '' si sigue congelada)

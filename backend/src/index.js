@@ -1,6 +1,6 @@
 import express from 'express';
 import cors from 'cors';
-import { attendanceFields, db, enrollmentFields, freezeFields, log, rescheduleFields, studentFields, transaction, upsert } from './db.js';
+import { attendanceFields, closureKinds, db, enrollmentFields, freezeFields, holidayFields, log, packageFields, rescheduleFields, studentFields, transaction, upsert } from './db.js';
 import { chat } from './chat.js';
 
 const app = express();
@@ -17,6 +17,7 @@ app.get('/api/datos', (req, res) => {
     students: db.prepare('SELECT * FROM alumnos ORDER BY id').all(),
     enrollments: db.prepare('SELECT * FROM inscripciones ORDER BY id').all(),
     packages: db.prepare('SELECT * FROM paquetes ORDER BY id').all(),
+    holidays: db.prepare('SELECT * FROM feriados ORDER BY date').all(),
     attendance: db.prepare('SELECT * FROM asistencias ORDER BY id').all(),
     freezes: db.prepare('SELECT * FROM congelamientos ORDER BY id').all(),
     reschedules: db.prepare('SELECT * FROM reprogramaciones ORDER BY id').all(),
@@ -55,6 +56,36 @@ app.delete('/api/alumnos/:id', (req, res) => {
   if (n > 0) return res.status(409).json({ error: `Este alumno tiene ${n} inscripciones. Elimine primero sus inscripciones.` });
   log('eliminar', 'alumno', fullName(req.params.id));
   db.prepare('DELETE FROM alumnos WHERE id = ?').run(req.params.id);
+  res.json({ ok: true });
+});
+
+app.put('/api/paquetes/:id', (req, res) => {
+  const p = { ...req.body, id: Number(req.params.id), name: String(req.body?.name ?? '').trim().split(/\s+/).filter(Boolean).join(' ') };
+  if (!p.name) return res.status(400).json({ error: 'Escriba el nombre del paquete.' });
+  if (!(p.classes > 0) || !(p.price > 0)) return res.status(400).json({ error: 'Las clases y el precio deben ser mayores a cero.' });
+  if (!(p.daysPerWeek >= 1 && p.daysPerWeek <= 6)) return res.status(400).json({ error: 'Los días por semana van de 1 a 6.' });
+  if (db.prepare('SELECT 1 FROM paquetes WHERE lower(name) = lower(?) AND id <> ?').get(p.name, p.id)) return res.status(409).json({ error: `Ya existe un paquete llamado "${p.name}".` });
+  const isNew = !db.prepare('SELECT 1 FROM paquetes WHERE id = ?').get(p.id);
+  upsert('paquetes', packageFields, { ...p, active: p.active ? 1 : 0 });
+  log(isNew ? 'crear' : 'editar', 'paquete', `${p.name}: ${p.classes} clases, Bs ${p.price}${p.active ? '' : ' (inactivo)'}`);
+  res.json(p);
+});
+
+app.put('/api/feriados/:date', (req, res) => {
+  const h = { date: req.params.date, name: String(req.body?.name ?? '').trim(), kind: req.body?.kind };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(h.date)) return res.status(400).json({ error: 'La fecha no es válida.' });
+  if (!h.name) return res.status(400).json({ error: 'Escriba el motivo del cierre.' });
+  if (!closureKinds.includes(h.kind)) return res.status(400).json({ error: 'Elija el tipo de cierre.' });
+  upsert('feriados', holidayFields, h);
+  log('crear', 'feriado', `${h.date}: ${h.name} (${h.kind})`);
+  res.json(h);
+});
+
+app.delete('/api/feriados/:date', (req, res) => {
+  const h = db.prepare('SELECT * FROM feriados WHERE date = ?').get(req.params.date);
+  if (!h) return res.status(404).json({ error: 'Ese día no está cerrado.' });
+  db.prepare('DELETE FROM feriados WHERE date = ?').run(h.date);
+  log('eliminar', 'feriado', `${h.date}: ${h.name}`);
   res.json({ ok: true });
 });
 

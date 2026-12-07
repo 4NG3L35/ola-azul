@@ -4,7 +4,7 @@ Sistema web de una escuela de natación ficticia: frontend en Angular, backend e
 
 | Carpeta | Contenido |
 |---|---|
-| `frontend` | Angular 21: inicio, asistencia, alumnos con ficha, inscripciones, tarjetas, reportes y asistente IA |
+| `frontend` | Angular 21: asistencia, alumnos con ficha, inscripciones, tarjetas, reportes, asistente IA y configuración |
 | `backend` | Express 5 + SQLite (`node:sqlite`): API REST y chatbot |
 | `backend/database.sql` | Esquema de la base de datos |
 | `AGENTE_IA.md` | Cómo se desarrolló el proyecto con un agente de IA |
@@ -33,7 +33,7 @@ Abrir http://localhost:4200
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | /api/datos | Alumnos, inscripciones, paquetes, asistencias, congelamientos, reprogramaciones y auditoría |
+| GET | /api/datos | Alumnos, inscripciones, paquetes, feriados, asistencias, congelamientos, reprogramaciones y auditoría |
 | POST | /api/datos/demo | Carga los datos de ejemplo |
 | GET | /api/alumnos | Lista de alumnos |
 | PUT | /api/alumnos/:id | Crea o actualiza un alumno |
@@ -41,6 +41,9 @@ Abrir http://localhost:4200
 | GET | /api/inscripciones | Lista de inscripciones |
 | PUT | /api/inscripciones/:id | Crea o actualiza una inscripción |
 | DELETE | /api/inscripciones/:id | Elimina una inscripción con sus asistencias y novedades |
+| PUT | /api/paquetes/:id | Crea o edita un paquete (nombre, clases, precio, días por semana, activo) |
+| PUT | /api/feriados/:fecha | Agrega un día cerrado (feriado, mantenimiento u otro cierre) |
+| DELETE | /api/feriados/:fecha | Quita un día cerrado |
 | PUT | /api/asistencias/:id | Marca una asistencia (una por día y tarjeta) |
 | DELETE | /api/asistencias/:id | Deshace una asistencia |
 | PUT | /api/congelamientos/:id | Congela o reactiva una tarjeta |
