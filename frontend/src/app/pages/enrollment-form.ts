@@ -163,6 +163,8 @@ export class EnrollmentForm implements OnInit {
   readonly enrollment = input.required<Enrollment>();
   readonly saved = output<Enrollment>();
   readonly closed = output<void>();
+  readonly search = input('');
+  readonly fresh = input(false);
   private findInput = viewChild<ElementRef<HTMLInputElement>>('find');
   private firstInput = viewChild<ElementRef<HTMLInputElement>>('first');
 
@@ -221,7 +223,9 @@ export class EnrollmentForm implements OnInit {
       this.studentId.set(this.e.studentId);
       this.mode.set('chosen');
     } else {
-      setTimeout(() => this.findInput()?.nativeElement.focus());
+      this.query.set(this.search());
+      if (this.fresh()) this.newStudent();
+      else setTimeout(() => this.findInput()?.nativeElement.focus());
     }
   }
 

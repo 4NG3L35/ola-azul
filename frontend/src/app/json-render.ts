@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 
 export interface UiElement {
   type: string;
@@ -30,7 +30,7 @@ export function value(v: unknown) {
       @switch (e.type) {
         @case ('Stack') {
           <div class="ui-stack" [class.sm]="e.props['gap'] === 'sm'">
-            @for (c of e.children; track c) { <app-render [spec]="spec()" [id]="c" /> }
+            @for (c of e.children; track c) { <app-render [spec]="spec()" [id]="c" (act)="act.emit($event)" /> }
           </div>
         }
         @case ('Text') { <p [class.muted]="e.props['tone'] === 'muted'">{{ e.props['text'] }}</p> }
@@ -68,6 +68,9 @@ export function value(v: unknown) {
           </div>
           @if (e.props['total'] > e.props['rows'].length) { <small class="muted">Mostrando {{ e.props['rows'].length }} de {{ e.props['total'] }} filas.</small> }
         }
+        @case ('Action') {
+          <button type="button" class="ui-action" (click)="act.emit(e.props)">{{ e.props['label'] }}</button>
+        }
         @case ('StudentList') {
           <ul class="ui-students">
             @for (s of e.props['items']; track $index) {
@@ -86,6 +89,7 @@ export function value(v: unknown) {
 export class Render {
   spec = input.required<UiSpec>();
   id = input<string>('');
+  act = output<Record<string, any>>();
 
   protected readonly label = label;
   protected readonly value = value;

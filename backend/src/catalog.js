@@ -18,7 +18,7 @@ const schema = defineSchema((s) => ({
   promptTemplate: ({ catalog: c, componentNames, options, formatZodType }) => [
     options.system,
     'Componentes disponibles (no uses otros):',
-    ...componentNames.map((n) => `- ${n} ${formatZodType(c.components[n].props)}: ${c.components[n].description}`),
+    ...componentNames.filter((n) => n !== 'Action').map((n) => `- ${n} ${formatZodType(c.components[n].props)}: ${c.components[n].description}`),
     'Reglas:',
     ...(options.customRules ?? []).map((r) => `- ${r}`),
   ].join('\n'),
@@ -42,6 +42,10 @@ export const catalog = defineCatalog(schema, {
     StudentList: {
       props: z.object({ name: z.string(), detail: z.array(z.string()), status: z.string().nullish() }),
       description: 'Lista de alumnos. name es la columna con el nombre, detail columnas secundarias y status la columna de estado.',
+    },
+    Action: {
+      props: z.object({ label: z.string(), action: z.enum(['inscribir', 'ir']), route: z.string().nullish(), query: z.string().nullish(), fresh: z.boolean().nullish() }),
+      description: 'Botón que abre un formulario o una pantalla del sistema. Solo lo arma el sistema, no la IA.',
     },
   },
   actions: {},
