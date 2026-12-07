@@ -125,7 +125,7 @@ export class Assistant {
 
   label(c: string) {
     const t = c.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-    return t.charAt(0).toUpperCase() + t.slice(1);
+    return t === 'qr' ? 'QR' : t.charAt(0).toUpperCase() + t.slice(1);
   }
 
   value(v: unknown) {
