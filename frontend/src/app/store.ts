@@ -39,7 +39,8 @@ export interface ChatAnswer {
   count?: number;
   engine?: string;
   spec?: UiSpec;
-  ui?: 'ia' | 'respaldo' | 'texto';
+  ui?: 'ia' | 'respaldo' | 'texto' | 'accion';
+  open?: Record<string, any>;
 }
 
 interface Data {

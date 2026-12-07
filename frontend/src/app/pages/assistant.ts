@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { ChatAnswer, Store } from '../store';
 import { Icon } from '../icon';
 import { Render } from '../json-render';
+import { EnrollmentForm, newEnrollment } from './enrollment-form';
+import { Enrollment } from '../models';
 
 interface Message {
   from: 'me' | 'bot';
@@ -14,7 +16,7 @@ interface Message {
 
 @Component({
   selector: 'page-assistant',
-  imports: [FormsModule, Icon, Render],
+  imports: [FormsModule, Icon, Render, EnrollmentForm],
   template: `
     <div class="head">
       <div>
@@ -30,7 +32,7 @@ interface Message {
             @if (m.from === 'bot') { <span class="msg-avatar"><app-icon name="bot" /></span> }
             <div class="bubble">
               @if (m.answer?.spec; as spec) {
-                <app-render [spec]="spec" />
+                <app-render [spec]="spec" (act)="run($event)" />
               } @else {
                 <p>{{ m.text }}</p>
               }
@@ -92,10 +94,15 @@ interface Message {
         </form>
       </div>
     </div>
+    @if (form(); as f) {
+      <enrollment-form [enrollment]="blank" [search]="f.query" [fresh]="f.fresh" (closed)="form.set(null)" (saved)="done($event)" />
+    }
   `,
 })
 export class Assistant {
   private store = inject(Store);
+  protected form = signal<{ query: string; fresh: boolean } | null>(null);
+  protected blank = newEnrollment();
   private log = viewChild<ElementRef<HTMLDivElement>>('log');
 
   protected text = '';
@@ -126,6 +133,7 @@ export class Assistant {
     try {
       const answer = await this.store.ask(q);
       this.messages.update(m => [...m, { from: 'bot', text: answer.reply, answer }]);
+      if (answer.open) this.run(answer.open);
     } catch (e) {
       this.messages.update(m => [...m, { from: 'bot', text: (e as Error).message }]);
     } finally {
@@ -144,6 +152,17 @@ export class Assistant {
     if (typeof v === 'number') return v.toLocaleString('es-BO', { maximumFractionDigits: 1 });
     const s = String(v);
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : s;
+  }
+
+  run(a: Record<string, any>) {
+    if (a['action'] === 'inscribir') { this.blank = newEnrollment(); this.form.set({ query: a['query'] ?? '', fresh: !!a['fresh'] }); }
+  }
+
+  done(e: Enrollment) {
+    this.form.set(null);
+    const name = this.store.fullName().get(e.studentId) ?? 'El alumno';
+    this.messages.update(m => [...m, { from: 'bot', text: `Listo: ${name} quedó inscrito con la tarjeta N° ${e.card}, horario ${e.schedule}, paquete ${e.packageName}.` }]);
+    this.scroll();
   }
 
   pretty(spec: unknown) {

@@ -263,7 +263,32 @@ async function askAI(text) {
   throw new Error('consulta inválida');
 }
 
+const GENERIC = /^(una?|el|la|al|nuev[oa]s?|persona|alumn[oa]s?|nadador[a]?|ni[nñ][oa]|alguien|estudiante|cliente|otr[oa]|para|clases?|natacion|a|de|en)$/;
+
+function action(text) {
+  const t = norm(text);
+  if (!/\b(inscribir\w*|inscribe\w*|inscribamos|registrar\w*|registra|matricular\w*|dar de alta|agregar|anadir|nuevo alumno|alumno nuevo|nueva alumna|alumna nueva|nueva inscripcion)\b/.test(t)) return null;
+  if (/\b(cuant\w*|cuales|quien(es)?|lista\w*|ingresos?|total|cuando|se inscribi\w*|inscritos|reporte)\b/.test(t)) return null;
+  const words = text.replace(/[¿?¡!.,]/g, ' ').split(/\s+/).filter(Boolean);
+  const at = words.findIndex((w) => /^(inscribir|inscribe|inscribirlo|inscribirla|registrar|registra|matricular|agregar|añadir|anadir)$/i.test(norm(w)));
+  const tail = at >= 0 ? words.slice(at + 1).filter((w) => !GENERIC.test(norm(w))) : [];
+  const name = tail.length && tail.every((w) => /^[a-záéíóúñü]+$/i.test(w)) ? tail.join(' ') : '';
+  const found = name ? db.prepare("SELECT COUNT(*) AS n FROM alumnos WHERE norm(lastNames || ' ' || firstNames || ' ' || lastNames) LIKE ?").get(`%${norm(name)}%`).n : 0;
+  const reply = name
+    ? found ? `Abrí el formulario de inscripción buscando a "${name}": elige al alumno de la lista y completa el paquete, horario y pago.` : `"${name}" no está registrado. Abrí el formulario de inscripción con un alumno nuevo: completa sus datos, el paquete, el horario y el pago.`
+    : 'Abrí el formulario de inscripción con un alumno nuevo. Si la persona ya estuvo antes, usa "Buscar alumno" para traer sus datos.';
+  const fresh = !name || !found;
+  const spec = { root: 'r', elements: {
+    r: { type: 'Stack', props: { gap: 'md' }, children: ['t', 'a'] },
+    t: { type: 'Text', props: { text: reply, tone: 'normal' }, children: [] },
+    a: { type: 'Action', props: { label: 'Abrir formulario de inscripción', action: 'inscribir', query: name, fresh }, children: [] },
+  } };
+  return { reply, rows: [], columns: [], engine: 'intérprete', spec, ui: 'accion', open: { action: 'inscribir', query: name, fresh } };
+}
+
 export async function chat(text) {
+  const act = action(text);
+  if (act) return act;
   let local;
   try {
     local = /\b(mas|menos|mayor|menor|promedio|mejor|peor|porcentaje|compara\w*|ranking|top)\b/.test(norm(text)) ? { help: true, rows: [], columns: [] } : parse(text);
