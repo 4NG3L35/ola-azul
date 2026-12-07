@@ -54,6 +54,6 @@ Abrir http://localhost:4200
 
 ## Asistente IA
 
-Ejemplos: "¿Cuántos alumnos activos hay?", "Asistencias de hoy", "Tarjetas congeladas", "Reprogramaciones pendientes", "Nadadores activos por horario", "Ingresos de este mes", "¿Quién termina su paquete esta semana?", "Horario de las 18:00", "Tarjeta 7010", "Busca a Rojas", "Paquetes y precios".
+Ejemplos: "¿Cuántos alumnos activos hay?", "Asistencias de hoy", "Tarjetas congeladas", "Reprogramaciones pendientes", "Nadadores activos por horario", "¿En todos los horarios hay niños?", "Ingresos de este mes", "¿Quién termina su paquete esta semana?", "Horario de las 18:00", "Tarjeta 7010", "Busca a Rojas", "Paquetes y precios".
 
 El chatbot usa IA generativa con gemma3 en Ollama (`OLLAMA_URL` y `OLLAMA_MODEL` son opcionales). Las preguntas frecuentes las resuelve un intérprete con consultas SQL fijas y gemma3 redacta la respuesta; las demás preguntas, como "¿qué paquete se vende más?", las convierte gemma3 en SQL de solo lectura. Si Ollama no está disponible, responde el intérprete. Cada respuesta muestra el motor que respondió y la consulta SQL.
