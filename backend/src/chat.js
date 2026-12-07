@@ -102,6 +102,21 @@ function parse(text) {
       [h, today], (r) => `En el horario de las ${h} hay ${r.length} nadadores activos.`);
   }
 
+  if (/\bnin[oa]s?\b|menores|adolescente|adulto|jovenes|edades|grupo de edad/.test(t)) {
+    const age = `(CAST(substr('${today}', 1, 4) AS INTEGER) - CAST(substr(a.birthDate, 1, 4) AS INTEGER) - (substr('${today}', 6, 5) < substr(a.birthDate, 6, 5)))`;
+    const groups = 'SUM(edad < 12) AS "niños", SUM(edad BETWEEN 12 AND 17) AS adolescentes, SUM(edad >= 18) AS adultos';
+    const from = `FROM (SELECT u.schedule, ${age} AS edad FROM ultima u JOIN alumnos a ON a.id = u.studentId WHERE ${ACTIVE('u.')})`;
+    if (/horario|hora|turno/.test(t)) return query(
+      `WITH ${LAST} SELECT schedule AS horario, ${groups} ${from} GROUP BY schedule ORDER BY schedule`, [today], (r) => {
+        const key = /adolescente/.test(t) ? 'adolescentes' : /adulto/.test(t) ? 'adultos' : 'niños';
+        const name = { 'niños': 'niños (menores de 12 años)', adolescentes: 'adolescentes (12 a 17 años)', adultos: 'adultos' }[key];
+        const none = r.filter((x) => !x[key]).map((x) => x.horario);
+        return `Hay ${name} activos en ${r.length - none.length} de los ${r.length} horarios${none.length ? `; no hay en ${none.join(', ')}` : ''}. Detalle: ${r.map((x) => `${x.horario}: ${x[key]}`).join(', ')}.`;
+      });
+    return query(`WITH ${LAST} SELECT ${groups} ${from}`, [today],
+      (r) => `Entre los alumnos activos hay ${r[0]['niños'] ?? 0} niños (menores de 12 años), ${r[0].adolescentes ?? 0} adolescentes (12 a 17) y ${r[0].adultos ?? 0} adultos.`);
+  }
+
   if (/activo|nadando|vigente/.test(t) && /horario|por hora|distribu/.test(t) || /nadadores activos/.test(t)) return query(
     `WITH ${LAST} SELECT schedule AS horario, COUNT(*) AS activos FROM ultima WHERE ${ACTIVE('')} GROUP BY schedule ORDER BY schedule`,
     [today], (r) => `Hay ${r.reduce((s, x) => s + x.activos, 0)} nadadores activos repartidos en ${r.length} horarios.`);
@@ -176,12 +191,13 @@ async function gemma(system, user, json, temperature = 0) {
 
 const SQL_PROMPT = () => `Eres el asistente de Ola Azul, una escuela de natación. Hoy es ${iso(new Date())}. Base SQLite:
 ${SCHEMA}
-Si la pregunta necesita datos, responde {"sql":"SELECT ..."} con una sola consulta SELECT de SQLite. Pon alias en español a cada columna del SELECT (packageName AS paquete) y une alumnos para mostrar nombres (a.lastNames || ' ' || a.firstNames AS alumno). Para contar alumnos usa COUNT(DISTINCT a.id). Ventas, ingresos y paquetes vendidos salen de inscripciones (packageName, total, cash, qr). Es SQLite: para fechas usa substr(date, 1, 4) o strftime('%Y-%m', date) y date('now','localtime'); no uses DATE_PART, EXTRACT, YEAR() ni CURRENT_DATE. Asistencias, congelamientos y reprogramaciones se unen con inscripciones por enrollmentId = i.id, y de ahí con alumnos por i.studentId. Para buscar texto usa norm(columna) LIKE '%palabra%' en minúsculas y sin tildes.
+Si la pregunta necesita datos, responde {"sql":"SELECT ..."} con una sola consulta SELECT de SQLite. Pon alias en español a cada columna del SELECT (packageName AS paquete) y une alumnos para mostrar nombres (a.lastNames || ' ' || a.firstNames AS alumno). Para contar alumnos usa COUNT(DISTINCT a.id). Ventas, ingresos y paquetes vendidos salen de inscripciones (packageName, total, cash, qr). Es SQLite: para fechas usa substr(date, 1, 4) o strftime('%Y-%m', date) y date('now','localtime'); no uses DATE_PART, EXTRACT, YEAR() ni CURRENT_DATE. Asistencias, congelamientos y reprogramaciones se unen con inscripciones por enrollmentId = i.id, y de ahí con alumnos por i.studentId. Para buscar texto usa norm(columna) LIKE '%palabra%' en minúsculas y sin tildes. El horario de clase es inscripciones.schedule ('HH:MM'); asistencias no tiene horario. La edad se calcula con alumnos.birthDate ('YYYY-MM-DD').
 Si es un saludo o una pregunta general sin datos, responde {"sql":null,"reply":"respuesta corta en español"}.
 Ejemplos:
 "¿cuántos alumnos hay?" -> {"sql":"SELECT COUNT(*) AS alumnos FROM alumnos"}
 "alumnos activos" -> {"sql":"WITH ${LAST.replace(/\s+/g, ' ').replace(/"/g, "'")} SELECT COUNT(*) AS activos FROM ultima WHERE end >= date('now','localtime') AND congelada = 0 AND usadas < classes"}
 "alumno con más asistencias en 2026" -> {"sql":"SELECT a.lastNames || ' ' || a.firstNames AS alumno, COUNT(*) AS asistencias FROM asistencias s JOIN inscripciones i ON i.id = s.enrollmentId JOIN alumnos a ON a.id = i.studentId WHERE substr(s.date, 1, 4) = '2026' GROUP BY a.id ORDER BY asistencias DESC LIMIT 5"}
+"alumnos menores de 18 por horario" -> {"sql":"SELECT i.schedule AS horario, COUNT(DISTINCT a.id) AS menores FROM inscripciones i JOIN alumnos a ON a.id = i.studentId WHERE i.end >= date('now','localtime') AND a.birthDate > date('now','localtime','-18 years') GROUP BY i.schedule ORDER BY i.schedule"}
 "ingresos de marzo de 2026" -> {"sql":"SELECT SUM(total) AS total, SUM(cash) AS efectivo, SUM(qr) AS qr FROM inscripciones WHERE start BETWEEN '2026-03-01' AND '2026-03-31'"}
 Responde solo JSON.`;
 
@@ -232,6 +248,7 @@ export async function chat(text) {
   try {
     return await askAI(text);
   } catch {
-    return { ...parse('?'), help: undefined, engine: 'intérprete' };
+    const help = parse('?');
+    return { ...help, reply: 'No pude responder esa pregunta. ' + help.reply, help: undefined, engine: 'intérprete' };
   }
 }
