@@ -133,7 +133,7 @@ td.num, th.num { text-align: right; }
 .days label.on { background: var(--navy); border-color: var(--navy); color: var(--white); }
 .value { font-size: 22px; font-weight: 700; color: var(--navy); padding-top: 4px; }
 .actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--border); }
-.actions .msg { flex: 1; font-weight: 600; color: var(--navy); }
+.actions .total-line { flex: 1; font-weight: 600; color: var(--navy); }
 .error { color: var(--red); font-weight: 600; background: var(--red-soft); border-radius: 8px; padding: 8px 12px; margin-top: 12px; }
 .ok { color: var(--green); }
 
@@ -284,6 +284,39 @@ button.big { font-size: 19px; padding: 0 30px; border-radius: 12px; }
 .chat-input input { flex: 1; border-radius: 99px; padding: 11px 18px; }
 .chat-input button { border-radius: 50%; width: 46px; height: 46px; padding: 0; }
 
+.modal.enroll { width: min(1240px, 100%); }
+.enroll-cols { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0; margin-top: 14px; }
+.enroll-cols section { padding: 0 22px; border-left: 1px solid var(--border); min-width: 0; }
+.enroll-cols section:first-child { padding-left: 0; border-left: 0; }
+.enroll-cols section:last-child { padding-right: 0; }
+.enroll-cols h4 { margin: 0 0 12px; color: var(--navy); font-size: 17px; }
+.col-body { display: flex; flex-direction: column; gap: 12px; }
+.col-body label, .col-body .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); }
+.col-body label.search { flex-direction: row; font-weight: 400; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; align-content: start; }
+.grid2 .full { grid-column: span 2; }
+.pick-list { height: 300px; max-height: none; }
+.pick-list td { padding: 8px 12px; }
+.chosen { display: flex; gap: 14px; align-items: center; background: var(--page); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+.chosen b { display: block; font-size: 18px; color: var(--text); }
+.chosen small { color: var(--muted); }
+.last-note { margin: 0; background: #e0f2fe; color: #075985; border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 600; }
+button.ghost { background: none; color: var(--navy-light); border: 1px dashed var(--border); }
+button.ghost:hover { background: #eef6fa; filter: none; }
+.chip.day { width: 42px; padding: 7px 0; font-weight: 700; }
+.big-value { font-size: 22px; color: var(--navy); padding-top: 4px; }
+.big-value.dark { color: var(--text); }
+.total-line { font-size: 17px; display: block; }
+.muted-row td { color: var(--muted); }
+.year { display: flex; align-items: center; gap: 8px; font-weight: 700; color: var(--muted); }
+.year select { width: auto; }
+.effect { margin: 14px 0 0; color: var(--muted); font-size: 14px; }
+.toast { position: fixed; bottom: 24px; right: 24px; z-index: 60; display: flex; gap: 10px; align-items: center; background: var(--navy); color: var(--white); padding: 12px 18px; border-radius: 12px; box-shadow: 0 10px 30px #0f172a40; font-weight: 600; cursor: pointer; }
+.toolbar .tabs { width: 400px; }
+@media (max-width: 1100px) {
+  .enroll-cols { grid-template-columns: 1fr; gap: 20px; }
+  .enroll-cols section { padding: 0; border-left: 0; }
+}
 .fade-in { animation: fade-in .2s ease-out; }
 .fade-out { animation: fade-out .18s ease-in forwards; }
 .pop-in { animation: pop-in .24s cubic-bezier(.2,.9,.3,1.25); }

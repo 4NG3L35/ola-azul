@@ -1,28 +1,24 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Student } from '../models';
+import { Enrollment, Student } from '../models';
 import { Store } from '../store';
 import { ageOf, showDate, statusClass } from '../dates';
 import { Icon } from '../icon';
 import { StudentCard } from './student-card';
+import { EnrollmentForm, newEnrollment } from './enrollment-form';
 
 type Filter = 'Todos' | 'Activo' | 'Congelada' | 'Vencido';
 
-const blank: Student = {
-  id: 0, lastNames: '', firstNames: '', ci: '', birthDate: '', gender: '',
-  address: '', phone: '', guardianName: '', guardianPhone: '',
-};
-
 @Component({
   selector: 'page-students',
-  imports: [FormsModule, Icon, StudentCard],
+  imports: [FormsModule, Icon, StudentCard, EnrollmentForm],
   template: `
     <div class="head">
       <div>
         <h2>Alumnos</h2>
         <p>{{ query() ? rows().length + ' resultados de ' + store.students().length + ' alumnos' : store.students().length + ' alumnos registrados en todos los años' }}</p>
       </div>
-      <button (click)="formError.set(''); editing.set({ ...blank })"><app-icon name="plus" /> Nuevo alumno</button>
+      <button (click)="enrolling.set(true)"><app-icon name="plus" /> Inscribir</button>
     </div>
     <div class="toolbar">
       <label class="search grow"><app-icon name="search" />
@@ -57,10 +53,14 @@ const blank: Student = {
       <student-card [studentId]="selectedId()" (closed)="selectedId.set(0)" (edit)="edit()" />
     }
 
+    @if (enrolling()) {
+      <enrollment-form [enrollment]="blankEnrollment" (closed)="enrolling.set(false)" (saved)="enrolled($event)" />
+    }
+
     @if (editing(); as s) {
       <div class="overlay" (click)="editing.set(null)">
         <form class="modal" (click)="$event.stopPropagation()" (ngSubmit)="saveStudent(s)" (input)="formError.set('')">
-          <h3>{{ s.id ? 'Editar alumno' : 'Nuevo alumno' }}</h3>
+          <h3>Editar alumno</h3>
           <p class="hint">Los campos con * son obligatorios.</p>
           <div class="grid">
             <label class="span3">Apellidos * <input name="ln" [(ngModel)]="s.lastNames" /></label>
@@ -91,7 +91,7 @@ const blank: Student = {
 })
 export class Students {
   protected store = inject(Store);
-  protected readonly blank = blank;
+  protected readonly blankEnrollment = newEnrollment();
   protected readonly filters: Filter[] = ['Todos', 'Activo', 'Congelada', 'Vencido'];
   protected readonly show = showDate;
   protected readonly age = ageOf;
@@ -101,6 +101,7 @@ export class Students {
   protected filter = signal<Filter>('Todos');
   protected selectedId = signal(0);
   protected editing = signal<Student | null>(null);
+  protected enrolling = signal(false);
   protected formError = signal('');
 
   protected rows = computed(() => {
@@ -114,6 +115,13 @@ export class Students {
   });
 
   protected selected = computed(() => this.store.students().find(s => s.id === this.selectedId()));
+
+  enrolled(e: Enrollment) {
+    this.enrolling.set(false);
+    this.query.set('');
+    this.filter.set('Todos');
+    this.selectedId.set(e.studentId);
+  }
 
   edit() {
     const s = this.selected();

@@ -1,19 +1,13 @@
 import { Injectable, computed, signal } from '@angular/core';
-import { Attendance, AuditEntry, Enrollment, Freeze, Package, Reschedule, Status, Student } from './models';
-import { addDays, endDate, holidayMap, iso, normalize, parseDays, pad, showDate, today } from './dates';
+import { Attendance, AuditEntry, Enrollment, Freeze, Holiday, Package, Reschedule, Status, Student } from './models';
+import { addDays, endDate, iso, normalize, parseDays, pad, showDate, today } from './dates';
 
 const API = '/api';
-
-export const packages: Package[] = [
-  { id: 1, name: 'Intensivo', classes: 20, price: 280, daysPerWeek: 5, defaultDays: '12345' },
-  { id: 2, name: 'Regular', classes: 12, price: 220, daysPerWeek: 3, defaultDays: '135' },
-  { id: 3, name: 'Básico', classes: 8, price: 160, daysPerWeek: 2, defaultDays: '24' },
-  { id: 4, name: 'Fin de semana', classes: 4, price: 90, daysPerWeek: 1, defaultDays: '6' },
-];
 
 export const schedules = ['06:00', '07:00', '08:00', '09:00', '10:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'];
 export const levels = ['BASICO', 'MEDIO', 'AVANZADO'];
 export const absenceReasons = ['Salud', 'Viaje de trabajo', 'Estudio', 'Deporte', 'Otro'];
+export const closureKinds = ['Feriado', 'Mantenimiento', 'Otro cierre'];
 
 export interface Novelty {
   key: string;
@@ -46,6 +40,8 @@ export interface ChatAnswer {
 }
 
 interface Data {
+  packages?: Package[];
+  holidays?: Holiday[];
   students: Student[];
   enrollments: Enrollment[];
   attendance: Attendance[];
@@ -56,7 +52,10 @@ interface Data {
 
 @Injectable({ providedIn: 'root' })
 export class Store {
-  readonly holidays = holidayMap(2021, new Date().getFullYear() + 2);
+  readonly packages = signal<Package[]>([]);
+  readonly holidayList = signal<Holiday[]>([]);
+  readonly holidays = computed(() => new Map(this.holidayList().map(h => [h.date, h.name])));
+  readonly activePackages = computed(() => this.packages().filter(p => p.active));
   readonly students = signal<Student[]>([]);
   readonly enrollments = signal<Enrollment[]>([]);
   readonly attendance = signal<Attendance[]>([]);
@@ -102,6 +101,8 @@ export class Store {
   async load() {
     try {
       const data = await this.request<Data>('GET', '/datos');
+      this.packages.set(data.packages ?? []);
+      this.holidayList.set(data.holidays ?? []);
       if (!data.students.length) return this.reset();
       this.students.set(data.students);
       this.apply(data);
@@ -291,7 +292,64 @@ export class Store {
 
   computeEnd(start: string, classes: number, days: string): string {
     const [y, m, d] = start.split('-').map(Number);
-    return iso(endDate(new Date(y, m - 1, d), classes, parseDays(days), this.holidays));
+    return iso(endDate(new Date(y, m - 1, d), classes, parseDays(days), this.holidays()));
+  }
+
+  savePackage(p: Package): Package {
+    const name = p.name.trim().split(/\s+/).filter(Boolean).join(' ');
+    if (!name) throw new Error('Escriba el nombre del paquete.');
+    if (!(p.classes > 0) || !(p.price > 0)) throw new Error('Las clases y el precio deben ser números mayores a cero.');
+    if (this.packages().some(o => o.id !== p.id && normalize(o.name) === normalize(name))) throw new Error(`Ya existe un paquete llamado "${name}".`);
+    const old = this.packages().find(o => o.id === p.id);
+    const defaultDays = old && old.daysPerWeek === p.daysPerWeek ? old.defaultDays : '123456'.slice(0, p.daysPerWeek);
+    const n: Package = { ...p, name, defaultDays, id: p.id || this.nextId(this.packages()), active: p.active ? 1 : 0 };
+    this.packages.update(list => (old ? list.map(o => (o.id === n.id ? n : o)) : [...list, n]));
+    this.sync('PUT', `/paquetes/${n.id}`, n);
+    this.log(old ? 'editar' : 'crear', 'paquete', `${n.name}: ${n.classes} clases, Bs ${n.price}`);
+    return n;
+  }
+
+  private cardsOn(date: string) {
+    const wd = String(new Date(date + 'T00:00').getDay());
+    return this.enrollments().filter(e => e.start <= date && e.end >= date && e.days.includes(wd)
+      && !this.frozenBy().has(e.id) && this.used(e) < e.classes);
+  }
+
+  closureAffects(date: string) {
+    return this.holidays().has(date) ? 0 : this.cardsOn(date).length;
+  }
+
+  private moveEnd(e: Enrollment, step: 1 | -1) {
+    const days = parseDays(e.days), hol = this.holidays();
+    let d = addDays(new Date(e.end + 'T00:00'), step);
+    while (!days.includes(d.getDay()) || hol.has(iso(d))) d = addDays(d, step);
+    this.saveEnrollment({ ...e, end: iso(d) });
+  }
+
+  addHoliday(date: string, name: string, kind: string): number {
+    name = name.trim();
+    if (!date) throw new Error('Elija la fecha.');
+    if (!name) throw new Error('Escriba el motivo del cierre.');
+    if (!closureKinds.includes(kind)) throw new Error('Elija el tipo de cierre.');
+    const cards = this.closureAffects(date) ? this.cardsOn(date) : [];
+    const h: Holiday = { date, name, kind };
+    this.holidayList.update(list => [...list.filter(x => x.date !== date), h].sort((a, b) => a.date.localeCompare(b.date)));
+    this.sync('PUT', `/feriados/${date}`, h);
+    this.log('crear', 'feriado', `${date}: ${name} (${kind})`);
+    cards.forEach(e => this.moveEnd(e, 1));
+    return cards.length;
+  }
+
+  deleteHoliday(date: string): number {
+    const h = this.holidayList().find(x => x.date === date);
+    if (!h) return 0;
+    this.holidayList.update(list => list.filter(x => x.date !== date));
+    this.sync('DELETE', `/feriados/${date}`);
+    this.log('eliminar', 'feriado', `${date}: ${h.name}`);
+    const wd = String(new Date(date + 'T00:00').getDay());
+    const cards = this.enrollments().filter(e => e.start <= date && e.end > date && e.days.includes(wd) && !this.frozenBy().has(e.id));
+    cards.forEach(e => this.moveEnd(e, -1));
+    return cards.length;
   }
 
   saveStudent(s: Student): Student {
@@ -386,6 +444,8 @@ export class Store {
     const streets = ['Calle Los Pinos', 'Av. Central', 'Calle Las Flores', 'Av. del Lago', 'Calle Sol', 'Calle Río Azul'];
 
     const now = new Date();
+    const holidays = this.holidays();
+    const packages = this.activePackages();
     const students: Student[] = [];
     const pending: Enrollment[] = [];
     for (let i = 1; i <= 140; i++) {
@@ -409,7 +469,7 @@ export class Store {
         const p = pick(packages);
         const days = parseDays(p.defaultDays);
         while (!days.includes(start.getDay())) start = addDays(start, 1);
-        const end = endDate(start, p.classes, days, this.holidays);
+        const end = endDate(start, p.classes, days, holidays);
         const discount = rnd(12) === 0 ? 50 : 0;
         const total = p.price - discount;
         let cash = total, qr = 0;
@@ -455,7 +515,7 @@ export class Store {
       let d = new Date(e.start + 'T00:00'), n = 0;
       while (n < e.classes && iso(d) <= e.end && iso(d) <= stop) {
         const day = iso(d);
-        if (days.includes(d.getDay()) && !this.holidays.has(day) && (day < t || e.schedule <= hour) && day !== stop && rnd(10) > 0) {
+        if (days.includes(d.getDay()) && !holidays.has(day) && (day < t || e.schedule <= hour) && day !== stop && rnd(10) > 0) {
           const at = `${e.schedule.slice(0, 2)}:${pad(rnd(15))}`;
           attendance.push({ id: attendance.length + 1, enrollmentId: e.id, date: day, at });
           n++;

@@ -21,6 +21,13 @@ export interface Package {
   price: number;
   daysPerWeek: number;
   defaultDays: string;
+  active: number;
+}
+
+export interface Holiday {
+  date: string;
+  name: string;
+  kind: string;
 }
 
 export interface Enrollment {

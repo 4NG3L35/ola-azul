@@ -22,7 +22,13 @@ CREATE TABLE IF NOT EXISTS paquetes (
   classes INTEGER NOT NULL,
   price REAL NOT NULL,
   daysPerWeek INTEGER NOT NULL,
-  defaultDays TEXT NOT NULL
+  defaultDays TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS feriados (
+  date TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'Feriado'
 );
 CREATE TABLE IF NOT EXISTS inscripciones (
   id INTEGER PRIMARY KEY,
@@ -77,8 +83,12 @@ CREATE TABLE IF NOT EXISTS auditoria (
 );
 `);
 
+if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get('paquetes', 'active')) {
+  db.exec('ALTER TABLE paquetes ADD COLUMN active INTEGER NOT NULL DEFAULT 1');
+}
+
 if (db.prepare('SELECT COUNT(*) n FROM paquetes').get().n === 0) {
-  const ins = db.prepare('INSERT INTO paquetes VALUES (?, ?, ?, ?, ?, ?)');
+  const ins = db.prepare('INSERT INTO paquetes (id, name, classes, price, daysPerWeek, defaultDays) VALUES (?, ?, ?, ?, ?, ?)');
   [
     [1, 'Intensivo', 20, 280, 5, '12345'],
     [2, 'Regular', 12, 220, 3, '135'],
@@ -87,8 +97,44 @@ if (db.prepare('SELECT COUNT(*) n FROM paquetes').get().n === 0) {
   ].forEach((p) => ins.run(...p));
 }
 
+const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+
+function easter(year) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  return new Date(year, Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1);
+}
+
+export function holidaysOf(year) {
+  const fixed = (m, d, name, moveSunday) => {
+    const t = new Date(year, m - 1, d);
+    return [iso(moveSunday && t.getDay() === 0 ? plus(t, 1) : t), name];
+  };
+  const e = easter(year);
+  const rel = (n, name) => [iso(plus(e, n)), name];
+  return [
+    fixed(1, 1, 'Año Nuevo', false), fixed(1, 22, 'Estado Plurinacional', true),
+    rel(-48, 'Carnaval'), rel(-47, 'Carnaval'), rel(-2, 'Viernes Santo'),
+    fixed(5, 1, 'Día del Trabajo', true), rel(60, 'Corpus Christi'), fixed(6, 21, 'Año Nuevo Andino', false),
+    fixed(8, 6, 'Independencia', true), fixed(9, 14, 'Día de Cochabamba', false),
+    fixed(11, 2, 'Todos Santos', true), fixed(12, 25, 'Navidad', false),
+  ];
+}
+
+if (db.prepare('SELECT COUNT(*) n FROM feriados').get().n === 0) {
+  const ins = db.prepare('INSERT OR IGNORE INTO feriados (date, name, kind) VALUES (?, ?, ?)');
+  for (let y = 2021; y <= new Date().getFullYear() + 2; y++) holidaysOf(y).forEach(([d, n]) => ins.run(d, n, 'Feriado'));
+}
+
 export const studentFields = ['id', 'lastNames', 'firstNames', 'ci', 'birthDate', 'gender', 'address', 'phone', 'guardianName', 'guardianPhone'];
 export const enrollmentFields = ['id', 'studentId', 'packageId', 'packageName', 'classes', 'course', 'level', 'schedule', 'days', 'start', 'end', 'price', 'discount', 'discountReason', 'total', 'cash', 'qr', 'card'];
+
+export const packageFields = ['id', 'name', 'classes', 'price', 'daysPerWeek', 'defaultDays', 'active'];
+export const holidayFields = ['date', 'name', 'kind'];
+export const closureKinds = ['Feriado', 'Mantenimiento', 'Otro cierre'];
 
 export const attendanceFields = ['id', 'enrollmentId', 'date', 'at'];
 export const freezeFields = ['id', 'enrollmentId', 'start', 'ret', 'reason', 'note', 'reactivated'];

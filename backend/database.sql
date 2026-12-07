@@ -16,7 +16,13 @@ CREATE TABLE IF NOT EXISTS paquetes (
   classes INTEGER NOT NULL,
   price REAL NOT NULL,
   daysPerWeek INTEGER NOT NULL,
-  defaultDays TEXT NOT NULL
+  defaultDays TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS feriados (
+  date TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'Feriado'
 );
 CREATE TABLE IF NOT EXISTS inscripciones (
   id INTEGER PRIMARY KEY,
@@ -70,7 +76,32 @@ CREATE TABLE IF NOT EXISTS auditoria (
   detail TEXT NOT NULL
 );
 
-INSERT INTO paquetes VALUES (1, 'Intensivo', 20, 280, 5, '12345');
-INSERT INTO paquetes VALUES (2, 'Regular', 12, 220, 3, '135');
-INSERT INTO paquetes VALUES (3, 'Básico', 8, 160, 2, '24');
-INSERT INTO paquetes VALUES (4, 'Fin de semana', 4, 90, 1, '6');
+INSERT INTO paquetes VALUES (1, 'Intensivo', 20, 280, 5, '12345', 1);
+INSERT INTO paquetes VALUES (2, 'Regular', 12, 220, 3, '135', 1);
+INSERT INTO paquetes VALUES (3, 'Básico', 8, 160, 2, '24', 1);
+INSERT INTO paquetes VALUES (4, 'Fin de semana', 4, 90, 1, '6', 1);
+
+INSERT INTO feriados VALUES ('2026-01-01', 'Año Nuevo', 'Feriado');
+INSERT INTO feriados VALUES ('2026-01-22', 'Estado Plurinacional', 'Feriado');
+INSERT INTO feriados VALUES ('2026-02-16', 'Carnaval', 'Feriado');
+INSERT INTO feriados VALUES ('2026-02-17', 'Carnaval', 'Feriado');
+INSERT INTO feriados VALUES ('2026-04-03', 'Viernes Santo', 'Feriado');
+INSERT INTO feriados VALUES ('2026-05-01', 'Día del Trabajo', 'Feriado');
+INSERT INTO feriados VALUES ('2026-06-04', 'Corpus Christi', 'Feriado');
+INSERT INTO feriados VALUES ('2026-06-21', 'Año Nuevo Andino', 'Feriado');
+INSERT INTO feriados VALUES ('2026-08-06', 'Independencia', 'Feriado');
+INSERT INTO feriados VALUES ('2026-09-14', 'Día de Cochabamba', 'Feriado');
+INSERT INTO feriados VALUES ('2026-11-02', 'Todos Santos', 'Feriado');
+INSERT INTO feriados VALUES ('2026-12-25', 'Navidad', 'Feriado');
+INSERT INTO feriados VALUES ('2027-01-01', 'Año Nuevo', 'Feriado');
+INSERT INTO feriados VALUES ('2027-01-22', 'Estado Plurinacional', 'Feriado');
+INSERT INTO feriados VALUES ('2027-02-08', 'Carnaval', 'Feriado');
+INSERT INTO feriados VALUES ('2027-02-09', 'Carnaval', 'Feriado');
+INSERT INTO feriados VALUES ('2027-03-26', 'Viernes Santo', 'Feriado');
+INSERT INTO feriados VALUES ('2027-05-01', 'Día del Trabajo', 'Feriado');
+INSERT INTO feriados VALUES ('2027-05-27', 'Corpus Christi', 'Feriado');
+INSERT INTO feriados VALUES ('2027-06-21', 'Año Nuevo Andino', 'Feriado');
+INSERT INTO feriados VALUES ('2027-08-06', 'Independencia', 'Feriado');
+INSERT INTO feriados VALUES ('2027-09-14', 'Día de Cochabamba', 'Feriado');
+INSERT INTO feriados VALUES ('2027-11-02', 'Todos Santos', 'Feriado');
+INSERT INTO feriados VALUES ('2027-12-25', 'Navidad', 'Feriado');

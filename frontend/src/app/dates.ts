@@ -26,43 +26,6 @@ export function showDate(s: string): string {
   return `${d}/${m}/${y}`;
 }
 
-export function easter(year: number): Date {
-  const a = year % 19, b = Math.floor(year / 100), c = year % 100;
-  const d = Math.floor(b / 4), e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4), k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(year, month - 1, day);
-}
-
-export function holidaysOf(year: number): [string, string][] {
-  const fixed = (m: number, d: number, name: string, moveSunday: boolean): [string, string] => {
-    let t = new Date(year, m - 1, d);
-    if (moveSunday && t.getDay() === 0) t = addDays(t, 1);
-    return [iso(t), name];
-  };
-  const e = easter(year);
-  const rel = (n: number, name: string): [string, string] => [iso(addDays(e, n)), name];
-  return [
-    fixed(1, 1, 'Año Nuevo', false), fixed(1, 22, 'Estado Plurinacional', true),
-    rel(-48, 'Carnaval'), rel(-47, 'Carnaval'), rel(-2, 'Viernes Santo'),
-    fixed(5, 1, 'Día del Trabajo', true), rel(60, 'Corpus Christi'), fixed(6, 21, 'Año Nuevo Andino', false),
-    fixed(8, 6, 'Independencia', true), fixed(9, 14, 'Día de Cochabamba', false),
-    fixed(11, 2, 'Todos Santos', true), fixed(12, 25, 'Navidad', false),
-  ];
-}
-
-export function holidayMap(from: number, to: number): Map<string, string> {
-  const out = new Map<string, string>();
-  for (let y = from; y <= to; y++) for (const [d, n] of holidaysOf(y)) out.set(d, n);
-  return out;
-}
-
 export function parseDays(s: string): number[] {
   return [...s].filter(r => r >= '0' && r <= '6').map(Number);
 }

@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Enrollment } from '../models';
 import { Store } from '../store';
 import { money, showDate, statusClass } from '../dates';
-import { EnrollmentForm } from './enrollment-form';
+import { EnrollmentForm, newEnrollment } from './enrollment-form';
 import { Confirm } from '../confirm';
 import { Icon } from '../icon';
 
@@ -23,7 +23,7 @@ export function payment(cash: number, qr: number) {
         <h2>Inscripciones</h2>
         <p>{{ query() ? rows().length + ' resultados' : 'Las ' + rows().length + ' más recientes de ' + store.enrollments().length + ' inscripciones' }}</p>
       </div>
-      <button (click)="open(0)">+ Nueva inscripción</button>
+      <button (click)="open(0)"><app-icon name="plus" /> Inscribir</button>
     </div>
     <div class="toolbar">
       <label class="search grow"><app-icon name="search" />
@@ -79,10 +79,7 @@ export class Enrollments {
 
   open(id: number) {
     const found = this.store.enrollments().find(e => e.id === id);
-    this.editing.set(found ?? {
-      id: 0, studentId: 0, packageId: 0, packageName: '', classes: 0, course: '', level: '', schedule: '',
-      days: '', start: '', end: '', price: 0, discount: 0, discountReason: '', total: 0, cash: 0, qr: 0, card: '',
-    });
+    this.editing.set(found ?? newEnrollment());
   }
 
   onSaved(e: Enrollment) {
