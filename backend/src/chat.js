@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { fileURLToPath } from 'node:url';
 import { db } from './db.js';
+import { UI_PROMPT, catalog, fallback, fill, toSpec } from './catalog.js';
 
 const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
 db.function('norm', (v) => norm(String(v ?? '')));
@@ -208,6 +209,36 @@ async function phrase(text, r) {
   return gemma(REPLY_PROMPT, `Pregunta: ${text}\n${r.fact ? `Dato verificado: ${r.fact}\n` : ''}Filas (${r.count} en total): ${sample}`, false);
 }
 
+async function design(text, r) {
+  if (!r.rows.length) return { spec: null, ui: 'texto' };
+  try {
+    const sample = JSON.stringify(r.rows.slice(0, 8));
+    const user = `Pregunta: ${text}\nColumnas: ${JSON.stringify(r.columns)}\nFilas (${r.count} en total, muestra): ${sample}`;
+    const out = JSON.parse((await gemma(UI_PROMPT, user, true)).match(/\{[\s\S]*\}/)[0]);
+    const v = catalog.validate(toSpec(out));
+    if (!v.success) throw new Error('spec inválido');
+    return { spec: fill(v.data, r), ui: 'ia' };
+  } catch {
+    return { spec: null, ui: 'respaldo' };
+  }
+}
+
+function withSpec(res, d = { spec: null, ui: 'respaldo' }) {
+  const spec = d.spec ?? fallback(res.reply, res);
+  if (spec.elements[spec.root].type !== 'Stack') {
+    spec.elements.raiz = { type: 'Stack', props: { gap: 'md' }, children: [spec.root] };
+    spec.root = 'raiz';
+  }
+  const top = spec.elements[spec.root];
+  const first = spec.elements[top.children[0]];
+  if (first?.type === 'Text') first.props = { ...first.props, text: res.reply };
+  else {
+    spec.elements.respuesta = { type: 'Text', props: { text: res.reply, tone: 'normal' }, children: [] };
+    top.children.unshift('respuesta');
+  }
+  return { ...res, spec, ui: d.spec ? d.ui : res.rows.length ? 'respaldo' : 'texto' };
+}
+
 async function askAI(text) {
   let prompt = text;
   for (let i = 0; i < 2; i++) {
@@ -226,7 +257,8 @@ async function askAI(text) {
       continue;
     }
     const r = { sql, columns: rows[0] ? Object.keys(rows[0]) : [], rows: rows.slice(0, 50).map((x) => Object.values(x)), count: rows.length };
-    return { ...r, reply: await phrase(text, r), engine: MODEL };
+    const [reply, d] = await Promise.all([phrase(text, r), design(text, r)]);
+    return withSpec({ ...r, reply, engine: MODEL }, d);
   }
   throw new Error('consulta inválida');
 }
@@ -239,16 +271,13 @@ export async function chat(text) {
     local = { reply: 'No pude responder esa pregunta: ' + e.message, rows: [], columns: [] };
   }
   if (!local.help) {
-    try {
-      return { ...local, reply: await phrase(text, { ...local, fact: local.reply }), engine: `${MODEL} + intérprete` };
-    } catch {
-      return { ...local, engine: 'intérprete' };
-    }
+    const [reply, d] = await Promise.all([phrase(text, { ...local, fact: local.reply }).catch(() => null), design(text, local)]);
+    return withSpec(reply ? { ...local, reply, engine: `${MODEL} + intérprete` } : { ...local, engine: 'intérprete' }, d);
   }
   try {
-    return await askAI(text);
+    return withSpec(await askAI(text));
   } catch {
     const help = parse('?');
-    return { ...help, reply: 'No pude responder esa pregunta. ' + help.reply, help: undefined, engine: 'intérprete' };
+    return withSpec({ ...help, reply: 'No pude responder esa pregunta. ' + help.reply, help: undefined, engine: 'intérprete' });
   }
 }

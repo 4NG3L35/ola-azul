@@ -187,3 +187,16 @@ Preguntas que entiende el asistente: alumnos activos, activos por horario o nive
 **Pruebas que hizo el agente:** en Chrome sin interfaz inscribió a un alumno existente (se llenaron los datos de su última tarjeta) y a uno nuevo con pago mixto; verificó el aviso cuando no se elige alumno; editó un paquete; agregó un día cerrado (25 tarjetas corrieron su fecha final) y lo quitó (volvieron a su fecha). Los datos de prueba se borraron al terminar.
 
 **Corrección del chatbot (edades):** a la pregunta "¿en todos los horarios hay niños?" gemma3 generaba SQL con columnas que no existen (buscaba el horario en asistencias) y el chat solo mostraba la ayuda. El agente agregó al intérprete la consulta de alumnos activos por grupo de edad (niños menores de 12, adolescentes de 12 a 17 y adultos), general o por horario; indicó en el prompt de gemma3 dónde están el horario y la fecha de nacimiento, con un ejemplo; y cuando ninguna ruta puede responder, el mensaje empieza con "No pude responder esa pregunta".
+
+## 14. Respuestas con json-render
+
+**Instrucción del estudiante:** usar json-render de Vercel en el asistente IA, para que la IA arme la respuesta visual y no solo el texto.
+
+| Parte | Qué hizo el agente |
+|---|---|
+| Catálogo | `backend/src/catalog.js` define con `@json-render/core` y Zod los únicos componentes permitidos: `Stack`, `Text`, `Metrics`, `Table`, `BarChart` y `StudentList`. `catalog.prompt()` arma las instrucciones de gemma3 con una plantilla corta y `catalog.validate()` revisa lo que devuelve. |
+| Generación | En paralelo con la redacción de la frase, gemma3 recibe la pregunta, las columnas y una muestra de filas, y elige qué componentes mostrar. Devuelve un árbol que `nestedToFlat` convierte al spec plano de json-render. Los componentes solo nombran columnas: el backend copia las cifras reales del resultado SQL, así la IA no puede inventar números. |
+| Respaldo | Si el spec no valida, usa columnas que no existen o Ollama no responde, el backend arma el spec con reglas fijas según la forma del resultado (una fila: cifras; de 2 a 12 filas con una columna numérica: barras y tabla; alumnos: lista con estado). |
+| Frontend | Vercel no publica un renderer para Angular, por eso `frontend/src/app/json-render.ts` es un renderer propio y recursivo que solo dibuja los componentes del catálogo. Cada respuesta muestra si los componentes los eligió la IA o el respaldo, y el botón "Ver spec JSON". |
+
+**Pruebas que hizo el agente:** ocho preguntas por la API (activos, nadadores por horario, ingresos del mes, búsqueda por apellido, niños por horario, paquete más vendido, paquetes y precios, saludo): todas devolvieron un spec válido, seis elegidos por la IA y dos por el respaldo, con las cifras iguales a las del SQL. En Chrome sin interfaz se revisaron las barras, las cifras y la lista de alumnos.

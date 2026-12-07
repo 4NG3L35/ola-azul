@@ -1,6 +1,7 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Attendance, AuditEntry, Enrollment, Freeze, Holiday, Package, Reschedule, Status, Student } from './models';
 import { addDays, endDate, iso, normalize, parseDays, pad, showDate, today } from './dates';
+import { UiSpec } from './json-render';
 
 const API = '/api';
 
@@ -37,6 +38,8 @@ export interface ChatAnswer {
   rows: unknown[][];
   count?: number;
   engine?: string;
+  spec?: UiSpec;
+  ui?: 'ia' | 'respaldo' | 'texto';
 }
 
 interface Data {
