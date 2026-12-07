@@ -351,3 +351,24 @@ button.ghost:hover { background: #eef6fa; filter: none; }
 .drawer > * { flex-shrink: 0; }
 select { appearance: none; padding-right: 34px; cursor: pointer; background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23023e8a' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 16px; transition: border-color .15s; }
 select:hover, input:hover { border-color: #94a3b8; }
+
+.ui-stack { display: flex; flex-direction: column; gap: 12px; }
+.ui-stack.sm { gap: 6px; }
+.ui-stack > p { margin: 0; }
+.ui-title { margin: 0; font-size: 13px; color: var(--navy); }
+.engine.ui { background: #ecfdf5; color: var(--green); }
+.engine.ui.alt { background: var(--amber-soft); color: var(--amber); }
+.ui-bars { margin: 0; display: flex; flex-direction: column; gap: 6px; background: #f8fcfe; border: 1px solid #e3edf3; border-radius: 10px; padding: 10px 12px; }
+.ui-bars figcaption { font-size: 12px; font-weight: 700; color: var(--navy); margin-bottom: 2px; }
+.bar-row { display: grid; grid-template-columns: minmax(60px, 120px) 1fr 48px; align-items: center; gap: 8px; font-size: 12px; }
+.bar-label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-row b { text-align: right; color: var(--navy); font-variant-numeric: tabular-nums; }
+.bar-track { height: 10px; background: #e6f4fa; border-radius: 99px; overflow: hidden; }
+.bar-track i { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--navy-light)); border-radius: 99px; transform-origin: left; animation: bar-grow .5s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+.ui-students { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 280px; overflow: auto; }
+.ui-students li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid #e3edf3; border-radius: 10px; background: #fff; }
+.ui-students .avatar { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--navy-light); flex: none; }
+.ui-students .who { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.ui-students .who small { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (prefers-reduced-motion: reduce) { .bar-track i { animation: none; } }

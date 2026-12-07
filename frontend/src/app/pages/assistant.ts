@@ -2,17 +2,19 @@ import { Component, ElementRef, inject, signal, viewChild } from '@angular/core'
 import { FormsModule } from '@angular/forms';
 import { ChatAnswer, Store } from '../store';
 import { Icon } from '../icon';
+import { Render } from '../json-render';
 
 interface Message {
   from: 'me' | 'bot';
   text: string;
   answer?: ChatAnswer;
   open?: boolean;
+  json?: boolean;
 }
 
 @Component({
   selector: 'page-assistant',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, Render],
   template: `
     <div class="head">
       <div>
@@ -27,9 +29,13 @@ interface Message {
           <div class="msg" [class.me]="m.from === 'me'" animate.enter="msg-in">
             @if (m.from === 'bot') { <span class="msg-avatar"><app-icon name="bot" /></span> }
             <div class="bubble">
-              <p>{{ m.text }}</p>
+              @if (m.answer?.spec; as spec) {
+                <app-render [spec]="spec" />
+              } @else {
+                <p>{{ m.text }}</p>
+              }
               @if (m.answer; as a) {
-                @if (a.rows.length) {
+                @if (!a.spec && a.rows.length) {
                   @if (a.rows.length === 1 && a.columns.length <= 4) {
                     <div class="stats">
                       @for (c of a.columns; track $index) {
@@ -52,11 +58,16 @@ interface Message {
                 }
                 <div class="msg-meta">
                   @if (a.engine) { <span class="engine"><app-icon name="sparkles" [size]="13" /> {{ a.engine }}</span> }
+                  @if (a.ui && a.ui !== 'texto') { <span class="engine ui" [class.alt]="a.ui === 'respaldo'" [title]="a.ui === 'ia' ? 'La IA eligió los componentes del catálogo' : 'Componentes elegidos por reglas fijas'">json-render · {{ a.ui === 'ia' ? 'IA' : 'respaldo' }}</span> }
                   @if (a.sql) {
                     <button class="link" (click)="m.open = !m.open"><app-icon name="code" [size]="14" /> {{ m.open ? 'Ocultar consulta' : 'Ver consulta SQL' }}</button>
                   }
+                  @if (a.spec) {
+                    <button class="link" (click)="m.json = !m.json"><app-icon name="code" [size]="14" /> {{ m.json ? 'Ocultar spec' : 'Ver spec JSON' }}</button>
+                  }
                 </div>
                 @if (m.open && a.sql) { <pre class="sql" animate.enter="rise-in">{{ a.sql }}</pre> }
+                @if (m.json && a.spec) { <pre class="sql" animate.enter="rise-in">{{ pretty(a.spec) }}</pre> }
               }
             </div>
           </div>
@@ -133,6 +144,10 @@ export class Assistant {
     if (typeof v === 'number') return v.toLocaleString('es-BO', { maximumFractionDigits: 1 });
     const s = String(v);
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? s.split('-').reverse().join('/') : s;
+  }
+
+  pretty(spec: unknown) {
+    return JSON.stringify(spec, null, 2);
   }
 
   private scroll() {
